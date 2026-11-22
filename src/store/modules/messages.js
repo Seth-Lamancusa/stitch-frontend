@@ -16,6 +16,7 @@ import {
   uniqueIds,
 } from '../branchContext.js'
 import { reportError } from '../../utils/userErrors.js'
+import { isFunctionMessage } from '../../utils/functionMessage.js'
 
 // Latest inbox list fetch. An older response must not commit after a newer one.
 let inboxFetchSerial = 0
@@ -47,7 +48,7 @@ function isDescendantOf(state, messageId, ancestorId) {
 
 // Helper: unread only when the user is a recipient and is_read is explicitly false.
 function isMessageUnread(message, user) {
-  if (!message || !user) return false;
+  if (!message || !user || isFunctionMessage(message)) return false;
   const isRecipient = Array.isArray(message.recipients)
     ? message.recipients.some(r => {
         if (!r) return false;
@@ -780,13 +781,14 @@ export default {
         }
 
         if (isToCurrentUser && !isFromCurrentUser) {
-          if (!alreadyRead) {
+          const functionMessage = isFunctionMessage(messageData);
+          if (!functionMessage && !alreadyRead) {
             commit('UPDATE_MESSAGE_READ_STATUS', { messageId: messageData.id, isRead: false });
           }
 
           const onVisibleBranch = isOnOpenVisibleBranch(getters, messageData.id);
 
-          if (autoMarkIfInBranch && onVisibleBranch) {
+          if (!functionMessage && autoMarkIfInBranch && onVisibleBranch) {
             dispatch('batchMarkAsRead', [messageData.id]);
           } else if (!silent && notifyIfOffPath && !onVisibleBranch) {
             const authorName = getAuthorDisplayName(messageData) !== 'Unknown'
@@ -1387,7 +1389,7 @@ export default {
             if (typeof r === 'object') return r.uid === currentUserId;
             return false;
           });
-          if (isSelfRecipient && newMessage?.id) {
+          if (isSelfRecipient && newMessage?.id && !isFunctionMessage(newMessage)) {
             // Fire and await to ensure backend state is consistent; internal action will avoid count drift for self-authored
             await dispatch('markMessageAsRead', newMessage.id);
           }
@@ -1848,6 +1850,7 @@ export default {
       
       try {
         const message = state.messages[messageId];
+        if (isFunctionMessage(message)) return true;
         const wasUnread = isMessageUnread(message, rootState?.auth?.user);
         
         if (wasUnread) {
@@ -1867,6 +1870,7 @@ export default {
     async markMessageAsUnread({ commit, dispatch, state }, messageId) {
       try {
         const message = state.messages[messageId];
+        if (isFunctionMessage(message)) return true;
         const wasRead = isMessageRead(message);
         
         const resp = await UserService.markMessageAsUnread(messageId);

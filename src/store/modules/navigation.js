@@ -655,6 +655,7 @@ export default {
     // so put that one row at the top of each loaded page it belongs on.
     prependCreatedRoot({ state, commit, rootGetters }, message) {
       if (!message?.id || message.parent_id) return;
+      if (message.type === 'function_invocation' || message.type === 'function_response') return;
       const uid = rootGetters['auth/activePrincipalUid'] || 'anon';
       const channelId = state.selectedChannelId ? String(state.selectedChannelId) : null;
       const onChannelTabs = !channelId || listMessageChannelIds(message).has(channelId);

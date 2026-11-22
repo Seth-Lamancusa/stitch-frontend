@@ -168,7 +168,7 @@
             <div class="header-status">
           <!-- Envelope icon for recipients - unread (closed) / read (open) -->
           <button 
-            v-if="isUserRecipient"
+            v-if="isUserRecipient && !isFunctionCall"
             @click.stop="toggleReadStatus" 
             class="envelope-icon-button"
             :title="isAutoMarkingAsRead ? 'Auto-marking as read...' : (isMessageUnread ? 'Click to mark as read' : 'Click to mark as unread')"
@@ -395,6 +395,7 @@ import { dismissMobileKeyboard } from '../utils/mobileKeyboard.js';
 import { messageFontStyle } from '../config/fonts.js';
 import { messageUrl } from '../config/appConfig.js';
 import { contentText, getAuthorDisplayName, getAuthorUserTag, getAuthorUid, isAuthorBot, isCurrentUserIdentity } from '../utils/messageCompat.js';
+import { isFunctionMessage } from '../utils/functionMessage.js';
 import { clampMenuToMessageList, messageListClipBounds } from '../utils/menuPlacement.js';
 
 export default {
@@ -978,7 +979,7 @@ export default {
         existingChannels: existingChannels.value,
         isPublic: isPublic.value,
         canToggleVisibility: canToggleVisibility.value,
-        isUserRecipient: isUserRecipient.value,
+        isUserRecipient: isUserRecipient.value && !isFunctionMessage(props.message),
         isMessageUnread: isMessageUnread.value,
         isTogglingReadStatus: isTogglingReadStatus.value,
         isAutoMarkingAsRead: isAutoMarkingAsRead.value,
@@ -1155,6 +1156,8 @@ export default {
       router.push({ path: '/search', query: { similar_to: props.message.id } });
     };
     
+    const isFunctionCall = computed(() => isFunctionMessage(props.message));
+
     const isUserRecipient = computed(() => {
       if (!currentUser.value) return false;
       
@@ -2249,6 +2252,7 @@ export default {
       // Sibling-navigation animation
       // Computed and reactive values
       currentUser,
+      isFunctionCall,
       isUserRecipient,
       isUserAuthor,
       isBot,

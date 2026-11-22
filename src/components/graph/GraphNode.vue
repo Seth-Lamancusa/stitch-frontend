@@ -317,6 +317,7 @@ export default {
     },
     
     isUnread() {
+      if (this.message?.type === 'function_invocation' || this.message?.type === 'function_response') return false;
       // Prefer normalized is_read flag from store
       if (this.message.is_read !== undefined && this.message.is_read !== null) {
         return this.message.is_read === false;

@@ -130,7 +130,7 @@
           </div>
 
           <button
-            v-if="isUserRecipient"
+            v-if="isUserRecipient && !isFunctionCall"
             @click.stop="toggleReadStatus"
             class="envelope-icon-button"
             :disabled="isTogglingReadStatus || isAutoMarkingAsRead"
@@ -275,6 +275,7 @@ import { dismissMobileKeyboard } from '../utils/mobileKeyboard.js';
 import ChannelsService from '../services/ChannelsService.js';
 import { messageFontStyle } from '../config/fonts.js';
 import { contentText, getAuthorDisplayName, getAuthorUserTag, getAuthorUid, isAuthorBot, isCurrentUserIdentity } from '../utils/messageCompat.js';
+import { isFunctionMessage } from '../utils/functionMessage.js';
 
 const props = defineProps({
   message: {
@@ -368,6 +369,8 @@ const isCurrentUser = computed(() => {
 });
 
 const highlightAuthorName = computed(() => isCurrentUser.value);
+
+const isFunctionCall = computed(() => isFunctionMessage(props.message));
 
 const isUserRecipient = computed(() => {
   if (!currentUser.value) return false;

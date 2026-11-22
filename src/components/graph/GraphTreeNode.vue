@@ -315,6 +315,7 @@ export default {
     },
 
     isUnread() {
+      if (this.message?.type === 'function_invocation' || this.message?.type === 'function_response') return false;
       if (this.message.is_read !== undefined && this.message.is_read !== null) {
         return this.message.is_read === false;
       }
