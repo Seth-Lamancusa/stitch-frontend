@@ -116,13 +116,7 @@ const isInboxMode = computed(() => props.mode === 'inbox');
 const inboxUnreadOnly = computed(() => store.getters['navigation/inboxUnreadOnly']);
 let inboxLiveTimer = null;
 
-// NOTE: Inbox "mark all as read" was added but disabled per product decision.
-// Keeping the code here commented so it can be re-enabled later.
-/*
-// Inbox unread state (used for "mark all as read")
 const unreadMessageCount = computed(() => store.getters['messages/getUnreadMessageCount']);
-const isInboxMode = computed(() => props.mode === 'inbox');
-
 const isMarkingAllAsRead = ref(false);
 
 const markAllAsRead = async () => {
@@ -148,7 +142,6 @@ const markAllAsRead = async () => {
     isMarkingAllAsRead.value = false;
   }
 };
-*/
 
 const threads = computed(() => {
   // Use custom messages if provided
@@ -938,19 +931,29 @@ const handleLinkDelete = async (linkData) => {
     </div>
 
     <div v-if="!hideHeader && isInboxMode && user" class="inbox-list-toolbar">
-      <label class="unread-toggle">
-        <span class="unread-toggle-label">Unread</span>
-        <input
-          type="checkbox"
-          class="unread-toggle-input"
-          :checked="inboxUnreadOnly"
-          aria-label="Show only conversations with unread messages"
-          @change="toggleInboxUnreadOnly"
-        />
-        <span class="unread-toggle-track" aria-hidden="true">
-          <span class="unread-toggle-thumb"></span>
-        </span>
-      </label>
+      <div class="inbox-list-toolbar-row">
+        <label class="unread-toggle">
+          <span class="unread-toggle-label">Unread</span>
+          <input
+            type="checkbox"
+            class="unread-toggle-input"
+            :checked="inboxUnreadOnly"
+            aria-label="Show only conversations with unread messages"
+            @change="toggleInboxUnreadOnly"
+          />
+          <span class="unread-toggle-track" aria-hidden="true">
+            <span class="unread-toggle-thumb"></span>
+          </span>
+        </label>
+        <button
+          type="button"
+          class="mark-all-read-button"
+          :disabled="isMarkingAllAsRead || unreadMessageCount <= 0"
+          @click="markAllAsRead"
+        >
+          {{ isMarkingAllAsRead ? 'Marking…' : 'Mark all as read' }}
+        </button>
+      </div>
     </div>
 
     <!-- Empty state - only shown when logged in but no messages -->
@@ -1317,12 +1320,31 @@ const handleLinkDelete = async (linkData) => {
 }
 
 .inbox-list-toolbar {
+  /* Same horizontal box as .messages-container plus .message-list-item,
+     so the row below can share the preview card's left edge. */
   width: 100%;
-  max-width: var(--content-max-width, 900px);
+  max-width: calc(var(--content-max-width, 900px) + 24px);
   margin-left: auto;
   margin-right: auto;
-  padding-left: 2px;
-  padding-right: 2px;
+  padding-left: 14px;
+  padding-right: 14px;
+  box-sizing: border-box;
+  display: flex;
+  justify-content: center;
+}
+
+.inbox-list-toolbar-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  width: 100%;
+  max-width: 800px;
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: 8px;
+  padding-right: 8px;
   box-sizing: border-box;
 }
 
@@ -1332,14 +1354,13 @@ const handleLinkDelete = async (linkData) => {
   align-items: center;
   justify-content: flex-start;
   gap: 10px;
-  width: 100%;
-  max-width: 800px;
-  margin-left: auto;
-  margin-right: auto;
-  padding: 0 8px;
+  width: auto;
+  margin: 0;
+  padding: 0;
   box-sizing: border-box;
   cursor: pointer;
   user-select: none;
+  flex: 0 0 auto;
 }
 
 .unread-toggle-label {
@@ -1397,29 +1418,28 @@ const handleLinkDelete = async (linkData) => {
   color: var(--color-text);
 }
 
-/*
 .mark-all-read-button {
   background-color: transparent;
-  border: 1px solid var(--color-primary);
-  color: var(--color-primary);
+  border: 1px solid var(--color-border);
+  color: var(--color-text);
   border-radius: var(--radius-sm);
-  padding: var(--space-sm) var(--space-md);
+  padding: 4px 10px;
   font-size: var(--font-size-sm);
   font-weight: 500;
+  line-height: 1.2;
   cursor: pointer;
   transition: background-color var(--transition-fast), opacity var(--transition-fast);
-  min-width: 160px;
+  white-space: nowrap;
 }
 
 .mark-all-read-button:hover:not(:disabled) {
-  background-color: rgba(0, 0, 0, 0.04);
+  background-color: var(--color-surface-light);
 }
 
 .mark-all-read-button:disabled {
-  opacity: 0.6;
+  opacity: 0.45;
   cursor: not-allowed;
 }
-*/
 
 .load-more-button {
   background-color: var(--color-primary);
@@ -1508,8 +1528,9 @@ const handleLinkDelete = async (linkData) => {
     font-size: calc(var(--font-size-sm) - 1px);
   }
 
-  .unread-toggle {
-    padding: 0 5px;
+  .inbox-list-toolbar-row {
+    padding-left: 5px;
+    padding-right: 5px;
   }
 }
 
@@ -1528,9 +1549,8 @@ const handleLinkDelete = async (linkData) => {
   }
 
   .inbox-list-toolbar {
-    margin: 0;
-    padding-left: 4px;
-    padding-right: 4px;
+    padding-left: 16px;
+    padding-right: 16px;
   }
   
   .channel-filter-indicator {
