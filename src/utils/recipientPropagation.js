@@ -127,7 +127,7 @@ export async function addRecipientsToMessagesExcludingAuthored(messages, recipie
   for (const [uid, recipientInput] of dedupedByUid.entries()) {
     const targetMessageIds = messageIdsExcludingAuthor(chain, { uid })
     if (targetMessageIds.length === 0) continue
-    await MessageService.addRecipientsToMessage(targetMessageIds, [recipientInput], false)
+    await MessageService.addRecipientsToMessage(targetMessageIds, [recipientInput])
     record(targetMessageIds, recipientInput, uid)
   }
 
@@ -135,7 +135,7 @@ export async function addRecipientsToMessagesExcludingAuthored(messages, recipie
   for (const [tag, recipientInput] of dedupedByTag.entries()) {
     const targetMessageIds = messageIdsExcludingAuthor(chain, { tag })
     if (targetMessageIds.length === 0) continue
-    await MessageService.addRecipientsToMessage(targetMessageIds, [recipientInput], false)
+    await MessageService.addRecipientsToMessage(targetMessageIds, [recipientInput])
     record(targetMessageIds, recipientInput, null)
   }
 
@@ -143,7 +143,7 @@ export async function addRecipientsToMessagesExcludingAuthored(messages, recipie
   if (nonResolvedRecipients.length > 0) {
     const targetMessageIds = messageIdsExcludingAuthor(chain)
     if (targetMessageIds.length > 0) {
-      await MessageService.addRecipientsToMessage(targetMessageIds, nonResolvedRecipients, false)
+      await MessageService.addRecipientsToMessage(targetMessageIds, nonResolvedRecipients)
       for (const recipientInput of nonResolvedRecipients) {
         record(targetMessageIds, recipientInput, null)
       }

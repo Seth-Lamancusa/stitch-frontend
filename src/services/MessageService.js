@@ -27,7 +27,7 @@ export default {
   // recipients can be:
   //   - String: "alice" or "@alice" or "uid:abc123" (defaults to notify=true, public=true)
   //   - Object: {user_tag: "alice", public: true, notify: false} for per-recipient control
-  async sendReply(parentId, content, isPrivate = false, recipients = [], content_author = null, tags = null, files = null, subject = null, channel_ids = null, context = null, extras = null) {
+  async sendReply(parentId, content, isPrivate = false, recipients = [], content_author = null, tags = null, files = null, subject = null, channel_ids = null, context = null, extras = null, replyOnAnnotation = false) {
     const headers = getAuthHeaders()
 
     const messageData = { content, public: !isPrivate, recipients }
@@ -39,6 +39,7 @@ export default {
     if (Array.isArray(channel_ids)) messageData.channel_ids = channel_ids
     if (Array.isArray(context)) messageData.context = context
     if (extras) messageData.extras = extras
+    if (replyOnAnnotation) messageData.reply_on_annotation = true
 
     try {
       // Debug logging for outgoing payload
@@ -118,6 +119,7 @@ export default {
 
   async sendAnnotation({ targetId, content, part = null }) {
     // The server copies the host's public flag, recipients, and channels.
+    // type is temporary. target_id is what writes the annotation edge.
     const messageData = {
       type: 'annotation',
       content,
@@ -179,34 +181,15 @@ export default {
     return apiClient.get(url, { headers })
   },
 
-  // Add recipients to a message (or multiple messages)
+  // Add recipients to the named messages. Related messages are not discovered.
   // recipients can be:
   //   - String: "alice" or "@alice" or "uid:abc123" (defaults to notify=true, public=true)
   //   - Object: {user_tag: "alice", public: true, notify: false} for per-recipient control
-  // propagationStrategy: "NONE" (default), "ANCESTORS", or "TREE"
-  async addRecipientsToMessage(messageIdOrIds, recipients, addToAncestors = true, addToFullTree = false) {
+  async addRecipientsToMessage(messageIdOrIds, recipients) {
     const headers = getAuthHeaders()
-    
-    // Determine propagation strategy from parameters
-    let propagationStrategy = "NONE"
-    if (addToFullTree) {
-      propagationStrategy = "TREE"
-    } else if (addToAncestors) {
-      propagationStrategy = "ANCESTORS"
-    }
-    
     const body = Array.isArray(messageIdOrIds)
-      ? { 
-          message_ids: messageIdOrIds, 
-          recipients,
-          ...(propagationStrategy !== "NONE" && { propagation: { strategy: propagationStrategy } })
-        }
-      : { 
-          message_id: messageIdOrIds, 
-          recipients,
-          ...(propagationStrategy !== "NONE" && { propagation: { strategy: propagationStrategy } })
-        }
-    
+      ? { message_ids: messageIdOrIds, recipients }
+      : { message_id: messageIdOrIds, recipients }
     return apiClient.post(`/recipients/add`, body, { headers })
   },
 
@@ -356,10 +339,11 @@ export default {
   },
 
   // Ping recipients of a message
-  async pingMessage(id, recipients, context = null) {
+  async pingMessage(id, recipients, context = null, replyOnAnnotation = false) {
     const headers = getAuthHeaders()
     const payload = { recipients }
     if (Array.isArray(context)) payload.context = context
+    if (replyOnAnnotation) payload.reply_on_annotation = true
     return apiClient.post(`/messages/${id}/ping`, payload, { headers })
   },
 }

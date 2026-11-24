@@ -6,6 +6,7 @@ import WebSocketService from '../../services/ws/WebSocketService'
 import GraphLayoutService from '../../services/GraphLayoutService.js'
 import { contentText, getAuthorDisplayName, getAuthorUid, getAuthorUserTag, testerFlags } from '../../utils/messageCompat.js'
 import { continuationId, withoutAnnotation } from '../../utils/annotations.js'
+import { notificationLine, replyOnAnnotation } from '../../utils/notificationContext.js'
 import {
   activeContextWalk,
   chooseBranchChild,
@@ -189,6 +190,9 @@ export default {
     // Annotation ids the viewer cannot read. The edge does not grant visibility.
     unavailableAnnotationIds: {},
 
+    // Annotation cards expanded on screen. Context includes only these.
+    openAnnotationIds: {},
+
     // { anchorId } while the thread is showing that message's stored context.
     contextView: null,
   },
@@ -369,6 +373,8 @@ export default {
       }
     },
 
+    // Loaded as an annotation body, so it stays off the host reply spine.
+    // parent_id is cleared for that reason. The document type is not what makes it an annotation.
     CACHE_ANNOTATION(state, message) {
       if (!message || !message.id) return;
       const existing = state.messages[message.id];
@@ -394,6 +400,14 @@ export default {
     MARK_ANNOTATION_UNAVAILABLE(state, id) {
       if (!id) return;
       state.unavailableAnnotationIds = { ...state.unavailableAnnotationIds, [id]: true };
+    },
+
+    SET_ANNOTATION_OPEN(state, { id, open } = {}) {
+      if (!id) return;
+      const next = { ...state.openAnnotationIds };
+      if (open) next[id] = true;
+      else delete next[id];
+      state.openAnnotationIds = next;
     },
     
     SET_MESSAGES(state, messages) {
@@ -1256,16 +1270,13 @@ export default {
           subject
         });
 
-        // Resolve context (ancestors) for the bot
+        // Same list a ping would send for this parent, including the parent.
         let context = null;
         if (parentId) {
           try {
-            // Get the visible branch leading up to AND INCLUDING the parent
-            const branchMessages = getters.getAncestorPath(parentId);
-            if (branchMessages && branchMessages.length > 0) {
-              // Context should be chronological (oldest first)
-              // getVisibleBranchMessages already returns them in order
-              context = branchMessages;
+            const entries = getters.notificationContext(parentId, true);
+            if (entries && entries.length > 0) {
+              context = entries;
               console.log(`[Messages Store] Resolved context for bot: ${context.length} messages`);
             }
           } catch (contextError) {
@@ -1356,7 +1367,8 @@ export default {
           subject, 
           channel_ids,
           context,
-          extras
+          extras,
+          parentId ? getters.replyOnAnnotation(parentId) : false
         );
 
         
@@ -2386,6 +2398,7 @@ export default {
     },
     
     getLoadedMessages: (state) => {
+      // Temporary list filter. Once these documents are ordinary messages, hide them by the annotation edge.
       const messages = Object.values(state.messages).filter((message) => message?.type !== 'annotation');
       // Sort messages by timestamp with newest first by default
       return messages.sort((a, b) => {
@@ -2428,6 +2441,37 @@ export default {
     getVisibleBranchMessages: (state, getters) => (messageId) => {
       const path = getters.getAncestorPath(messageId);
       return path.length > 0 ? path.slice(0, -1) : [];
+    },
+
+    // Notification line for a message. includeMessage appends it, for a reply.
+    // A ping appends it only when an open annotation splits it. The server cuts part ranges.
+    notificationContext: (state) => (messageId, includeMessage = false) => {
+      return notificationLine(messageId, {
+        getMessage: (id) => state.messages[id] || state.messages[String(id)] || null,
+        listMessages: () => Object.values(state.messages),
+        isOpen: (id) => !!state.openAnnotationIds[id],
+        includeMessage,
+      });
+    },
+
+    // True when a ping or reply on this message is inside an annotation chain.
+    replyOnAnnotation: (state) => (messageId) => {
+      return replyOnAnnotation(messageId, {
+        getMessage: (id) => state.messages[id] || state.messages[String(id)] || null,
+        listMessages: () => Object.values(state.messages),
+      });
+    },
+
+    // Loaded messages for those entries, one per id. Grants use this list.
+    notificationGrantMessages: (state, getters) => (messageId, includeMessage = false) => {
+      const seen = new Set();
+      const messages = [];
+      for (const entry of getters.notificationContext(messageId, includeMessage)) {
+        if (!entry?.id || seen.has(entry.id)) continue;
+        seen.add(entry.id);
+        messages.push(state.messages[entry.id] || { id: entry.id });
+      }
+      return messages;
     },
 
     // The line on screen. A context view supplies its walk. Otherwise the successor orbit.

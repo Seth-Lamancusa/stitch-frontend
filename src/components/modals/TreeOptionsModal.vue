@@ -424,12 +424,7 @@ const confirmAction = async () => {
       };
       
       // Use batch add (no propagation param needed as we have explicit IDs)
-      await MessageService.addRecipientsToMessage(
-        messageIds,
-        [recipient],
-        false, // addToAncestors
-        false  // addToFullTree (we handled it)
-      );
+      await MessageService.addRecipientsToMessage(messageIds, [recipient]);
       
       emit('recipients-added', { recipient, count: messageIds.length });
       

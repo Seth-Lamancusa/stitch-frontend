@@ -11,6 +11,7 @@
   >
     <!-- Single line mode layout -->
     <div v-if="displayMode === 'single-line'" class="single-line-content" @click="handleMessageClick">
+      <!-- Temporary label. List membership still uses the annotation message type. -->
       <span v-if="message.type === 'annotation'" class="annotation-kind">annotation</span>
       <span class="author-prefix" :class="{ 'current-user-name': highlightAuthorName }">{{ authorDisplayName }}:</span>
       <span class="content-text" :style="messageBodyStyle">{{ truncatedContent }}</span>
@@ -33,6 +34,7 @@
           </span>
 
           <div class="author-info">
+            <!-- Temporary label. List membership still uses the annotation message type. -->
             <span v-if="message.type === 'annotation'" class="annotation-kind">annotation</span>
             <template v-if="showParticipantsLabel">
               <div class="participants" ref="participantsRef">

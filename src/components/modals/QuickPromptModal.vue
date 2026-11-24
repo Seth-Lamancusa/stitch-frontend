@@ -22,7 +22,7 @@ const selectedUsers = ref({}); // uid -> true
 const isAdding = ref(false);
 const addSuccess = ref(false);
 const addError = ref(null);
-const addToAncestors = ref(true);
+const addToContextualMessages = ref(true);
 
 // UI-only bot version selection state (keyed by user uid)
 const botVersionSelection = reactive({});
@@ -35,7 +35,7 @@ const resetState = () => {
   addSuccess.value = false;
   addError.value = null;
   showExpanded.value = false;
-  addToAncestors.value = true;
+  addToContextualMessages.value = true;
   for (const k of Object.keys(botVersionSelection)) delete botVersionSelection[k];
 };
 
@@ -97,16 +97,15 @@ const addSelectedUsers = async () => {
       visible: true
     }));
 
-    // 1. Grant Access (Silent Add)
-    // We set notify: false because we will follow up with an explicit ping
     const accessRecipients = recipients.map(r => ({ ...r, notify: false }));
-    if (addToAncestors.value) {
-      const branchMessages = store.getters['messages/getAncestorPath'](targetMessageId.value) || [];
-      const targets = branchMessages.length > 0 ? branchMessages : [{ id: targetMessageId.value }];
+    const contextEntries = store.getters['messages/notificationContext'](targetMessageId.value) || [];
+    const contextMessages = store.getters['messages/notificationGrantMessages'](targetMessageId.value) || [];
+    if (addToContextualMessages.value) {
+      const targets = [{ id: targetMessageId.value }, ...contextMessages];
       const additions = await addRecipientsToMessagesExcludingAuthored(targets, accessRecipients);
       await store.dispatch('messages/appendLoadedRecipients', additions);
     } else {
-      await MessageService.addRecipientsToMessage(targetMessageId.value, accessRecipients, false);
+      await MessageService.addRecipientsToMessage(targetMessageId.value, accessRecipients);
     }
 
     // 2. Trigger Response (Explicit Ping)
@@ -122,21 +121,11 @@ const addSelectedUsers = async () => {
       return userTag || uid;
     });
     
-    // Resolve context (ancestors) for the bot
-    let context = null;
-    try {
-      const branchMessages = store.getters['messages/getVisibleBranchMessages'](targetMessageId.value);
-      if (branchMessages && branchMessages.length > 0) {
-        context = branchMessages;
-        console.log(`[QuickPromptModal] Resolved context for ping: ${context.length} messages`);
-      }
-    } catch (contextError) {
-      console.warn('[QuickPromptModal] Failed to resolve context for ping:', contextError);
-    }
+    const context = contextEntries.length > 0 ? contextEntries : null;
+    const onAnnotation = store.getters['messages/replyOnAnnotation'](targetMessageId.value);
+    await MessageService.pingMessage(targetMessageId.value, pingRecipients, context, onAnnotation);
 
-    await MessageService.pingMessage(targetMessageId.value, pingRecipients, context);
-
-    if (!addToAncestors.value) {
+    if (!addToContextualMessages.value) {
       await store.dispatch('messages/refreshLoadedAncestors', {
         messageId: targetMessageId.value,
         get_replies: false,
@@ -167,10 +156,10 @@ const addSelectedUsers = async () => {
 
         <div class="modal-content">
           <p class="modal-description">Select recipients from your speed dial to prompt a response.</p>
-          <div class="ancestors-toggle" title="Also add recipients to messages already loaded on this branch">
+          <div class="ancestors-toggle" title="Also add these recipients to the messages sent with this notification">
             <label>
-              <input type="checkbox" v-model="addToAncestors" />
-              <span>Add to all ancestors</span>
+              <input type="checkbox" v-model="addToContextualMessages" />
+              <span>Add to contextual messages</span>
             </label>
           </div>
 

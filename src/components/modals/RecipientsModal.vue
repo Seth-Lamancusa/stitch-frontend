@@ -403,16 +403,15 @@
       <div class="modal-footer">
         <!-- Add mode: Show "Add Recipients" button (disabled if no staged recipients) + "Cancel" button -->
         <div v-if="!isNewMessageMode">
-          <!-- Ancestor propagation toggle -->
           <div class="descendants-toggle-container">
             <label class="descendants-toggle">
               <input 
                 type="checkbox" 
-                v-model="addToAncestors"
+                v-model="addToContextualMessages"
                 :disabled="isAddingRecipients"
               />
-              <span class="descendants-toggle-text">Add to all ancestors</span>
-              <span class="descendants-toggle-hint" title="Also add recipients to messages already loaded on this branch">ⓘ</span>
+              <span class="descendants-toggle-text">Add to contextual messages</span>
+              <span class="descendants-toggle-hint" title="Also add these recipients to the messages sent with this notification">ⓘ</span>
             </label>
           </div>
           
@@ -444,11 +443,11 @@
             <label class="descendants-toggle">
               <input 
                 type="checkbox" 
-                v-model="storeAddToAncestors"
+                v-model="storeAddToContextualMessages"
                 :disabled="isAddingRecipients"
               />
-              <span class="descendants-toggle-text">Add to all ancestors</span>
-              <span class="descendants-toggle-hint" title="Also add recipients to messages already loaded on this branch">ⓘ</span>
+              <span class="descendants-toggle-text">Add to contextual messages</span>
+              <span class="descendants-toggle-hint" title="Also add these recipients to the messages sent with this notification">ⓘ</span>
             </label>
           </div>
           <button 
@@ -569,17 +568,16 @@ const pingingRecipientIds = ref(new Set()); // Track which recipients are being 
 const pingedSuccessfully = ref(new Set()); // Track which recipients were pinged successfully
 const pingedWithError = ref(new Set()); // Track which recipients failed to ping
 const isAddingRecipients = ref(false); // Track if we're adding recipients
-const addToAncestors = ref(true); // Default ON per requirement
+const addToContextualMessages = ref(true);
 const showRemoveConfirm = ref(false); // Track remove confirmation dialog
 const recipientToRemove = ref(null); // Track which recipient is being removed
 const isRemovingFromSingle = ref(false); // Track if removing from single message
 const isRemovingFromDescendants = ref(false); // Track if removing from descendants
 let searchTimeout = null;
 const isClosing = ref(false); // Quick closing fade-out state
-// For new message mode: bind ancestors toggle to store
-const storeAddToAncestors = computed({
-  get: () => store.getters['navigation/replyAddToAncestors'],
-  set: (val) => store.dispatch('navigation/updateReplyAddToAncestors', val)
+const storeAddToContextualMessages = computed({
+  get: () => store.getters['navigation/replyAddToContextualMessages'],
+  set: (val) => store.dispatch('navigation/updateReplyAddToContextualMessages', val)
 });
 
 
@@ -924,7 +922,7 @@ const closeWithFade = () => {
 const handleDone = async () => {
   console.log('[RecipientsModal] handleDone called');
   console.log('[RecipientsModal] Current recipients:', recipients.value);
-  console.log('[RecipientsModal] Add to ancestors:', addToAncestors.value);
+  console.log('[RecipientsModal] Add to contextual messages:', addToContextualMessages.value);
   
   // Set loading state
   isAddingRecipients.value = true;
@@ -932,7 +930,7 @@ const handleDone = async () => {
   try {
     // Emit staged recipients (including each card's notify flag) and the ancestor flag.
     const recipientsToAdd = [...recipients.value];
-    emit('add-recipients', recipientsToAdd, addToAncestors.value);
+    emit('add-recipients', recipientsToAdd, addToContextualMessages.value);
     
     // Note: The parent component should call onAddRecipientsComplete() when done
     // The loading state will be cleared by the parent via that method
@@ -1272,9 +1270,9 @@ const pingRecipient = async (recipient) => {
     // Resolve context (ancestors) for the bot
     let context = null;
     try {
-      const branchMessages = store.getters['messages/getVisibleBranchMessages'](props.messageId);
-      if (branchMessages && branchMessages.length > 0) {
-        context = branchMessages;
+      const entries = store.getters['messages/notificationContext'](props.messageId);
+      if (entries && entries.length > 0) {
+        context = entries;
       }
     } catch (contextError) {
       console.warn('[RecipientsModal] Failed to resolve context for ping:', contextError);
@@ -1283,7 +1281,8 @@ const pingRecipient = async (recipient) => {
     await MessageService.pingMessage(
       props.messageId, 
       recipientsToPing,
-      context
+      context,
+      store.getters['messages/replyOnAnnotation'](props.messageId)
     );
     
     // Refresh the message data to reflect any changes

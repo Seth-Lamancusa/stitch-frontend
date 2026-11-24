@@ -1692,7 +1692,7 @@ const closeRecipientsModal = () => {
   store.dispatch('navigation/hideRecipientsModal');
 };
 
-const handleAddRecipients = async (recipients, addToAncestors = true) => {
+const handleAddRecipients = async (recipients, addToContextualMessages = true) => {
   
   
   if (!recipients || recipients.length === 0) {
@@ -1712,27 +1712,25 @@ const handleAddRecipients = async (recipients, addToAncestors = true) => {
     // Staged-card bell. Missing notify means notify (string tags have no flag).
     const wantsNotify = (r) => !r || typeof r !== 'object' || r.notify !== false;
 
-    // 1. Grant Access (Add recipients to message/ancestors)
-    // Ancestor grants stay silent: one origin ping is the notification, so a bot
-    // is not hit once per ancestor. A direct add uses the staged bell as `added`.
-    // notify: false skips both the added webhook and the ping.
+    // The message itself is always granted. The toggle also grants the messages
+    // that will be sent as this notification's context. Those grants stay silent
+    // so one origin ping is the notification.
+    const contextEntries = store.getters['messages/notificationContext'](messageId) || [];
+    const contextMessages = store.getters['messages/notificationGrantMessages'](messageId) || [];
     const accessRecipients = recipients.map(r => ({
       ...(typeof r === 'string' ? { user_tag: r } : r),
-      notify: addToAncestors ? false : wantsNotify(r),
+      notify: addToContextualMessages ? false : wantsNotify(r),
     }));
 
-    if (addToAncestors) {
-      const branchMessages = store.getters['messages/getAncestorPath'](messageId) || [];
-      const targets = branchMessages.length > 0 ? branchMessages : [{ id: messageId }];
+    if (addToContextualMessages) {
+      const targets = [{ id: messageId }, ...contextMessages];
       const additions = await addRecipientsToMessagesExcludingAuthored(targets, accessRecipients);
       await store.dispatch('messages/appendLoadedRecipients', additions);
     } else {
-      await MessageService.addRecipientsToMessage(messageId, accessRecipients, false);
+      await MessageService.addRecipientsToMessage(messageId, accessRecipients);
     }
 
-    // 2. Trigger Response (Explicit Ping)
-    // Ancestor adds ping the origin once, and only for recipients whose bell is on.
-    const notifyRecipients = addToAncestors ? recipients.filter(wantsNotify) : [];
+    const notifyRecipients = addToContextualMessages ? recipients.filter(wantsNotify) : [];
     if (notifyRecipients.length > 0) {
       const pingRecipients = notifyRecipients.map(r => {
         if (typeof r === 'string') return r;
@@ -1753,23 +1751,14 @@ const handleAddRecipients = async (recipients, addToAncestors = true) => {
 
       console.log('[ThreadView] pingRecipients payload (preserve bot_version_id)', pingRecipients);
       
-      // Resolve context (ancestors) for the bot
-      let context = null;
-      try {
-        const branchMessages = store.getters['messages/getVisibleBranchMessages'](messageId);
-        if (branchMessages && branchMessages.length > 0) {
-          context = branchMessages;
-        }
-      } catch (contextError) {
-        console.warn('[ThreadView] Failed to resolve context for ping:', contextError);
-      }
-
-      await MessageService.pingMessage(messageId, pingRecipients, context);
+      const context = contextEntries.length > 0 ? contextEntries : null;
+      const onAnnotation = store.getters['messages/replyOnAnnotation'](messageId);
+      await MessageService.pingMessage(messageId, pingRecipients, context, onAnnotation);
     }
 
     // The branch grant already updated messages on screen. A single-message add
     // still reloads that message.
-    if (!addToAncestors) {
+    if (!addToContextualMessages) {
       await store.dispatch('messages/refreshLoadedAncestors', {
         messageId: messageId,
         get_replies: true,

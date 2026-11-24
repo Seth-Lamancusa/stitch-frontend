@@ -83,7 +83,7 @@ const closeRecipientsModal = () => {
   store.dispatch('navigation/hideRecipientsModal');
 };
 
-const handleAddRecipients = async (recipients, addToAncestors = true) => {
+const handleAddRecipients = async (recipients, addToContextualMessages = true) => {
   if (!recipients || recipients.length === 0) {
     recipientsModalRef.value?.onAddRecipientsError(new Error('No recipients provided'));
     return;
@@ -95,7 +95,7 @@ const handleAddRecipients = async (recipients, addToAncestors = true) => {
       messageId,
       recipients,
       recipientsCount: recipients?.length,
-      addToAncestors
+      addToContextualMessages
     });
     
     if (!messageId) {
@@ -104,14 +104,14 @@ const handleAddRecipients = async (recipients, addToAncestors = true) => {
       return;
     }
 
-    // Add recipients to the loaded branch, skipping messages this recipient authored.
-    if (addToAncestors) {
-      const branchMessages = store.getters['messages/getAncestorPath'](messageId) || [];
-      const targets = branchMessages.length > 0 ? branchMessages : [{ id: messageId }];
+    // The message itself, plus the messages that travel as its context.
+    if (addToContextualMessages) {
+      const contextMessages = store.getters['messages/notificationGrantMessages'](messageId) || [];
+      const targets = [{ id: messageId }, ...contextMessages];
       const additions = await addRecipientsToMessagesExcludingAuthored(targets, recipients);
       await store.dispatch('messages/appendLoadedRecipients', additions);
     } else {
-      await MessageService.addRecipientsToMessage(messageId, recipients, false);
+      await MessageService.addRecipientsToMessage(messageId, recipients);
       await store.dispatch('messages/refreshLoadedAncestors', {
         messageId: messageId,
         get_replies: true,

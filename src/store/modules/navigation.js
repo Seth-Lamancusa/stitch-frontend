@@ -65,7 +65,7 @@ export default {
     replySettings: {
       isPublic: true,
       recipients: [],  // Recipients for new message drafts
-      addToAncestors: true, // Default: add staged recipients to all ancestors when sending
+      addToContextualMessages: true, // Default: also add staged recipients to the messages sent with the notification
       tags: [], // Draft tags staged for the pending reply
       channel_ids: [], // Channel IDs inherited from parent message (matching bot service logic)
     },
@@ -180,8 +180,8 @@ export default {
       state.replySettings.isPublic = isPublic;
     },
 
-    SET_REPLY_ADD_TO_ANCESTORS(state, value) {
-      state.replySettings.addToAncestors = !!value;
+    SET_REPLY_ADD_TO_CONTEXTUAL_MESSAGES(state, value) {
+      state.replySettings.addToContextualMessages = !!value;
     },
     
     SET_REPLY_RECIPIENTS(state, recipients) {
@@ -441,7 +441,7 @@ export default {
     replyRecipients: state => state.replySettings.recipients,
     replyTags: state => state.replySettings.tags,
     replyChannelIds: state => state.replySettings.channel_ids || [],
-    replyAddToAncestors: state => state.replySettings.addToAncestors,
+    replyAddToContextualMessages: state => state.replySettings.addToContextualMessages,
     
     // Add mode recipients getters
     addModeRecipients: state => state.addModeRecipients,
@@ -541,8 +541,8 @@ export default {
       commit('SET_REPLY_PUBLIC', isPublic);
     },
 
-    updateReplyAddToAncestors({ commit }, value) {
-      commit('SET_REPLY_ADD_TO_ANCESTORS', value);
+    updateReplyAddToContextualMessages({ commit }, value) {
+      commit('SET_REPLY_ADD_TO_CONTEXTUAL_MESSAGES', value);
     },
     
     // New unified action to update both visibility and recipients together

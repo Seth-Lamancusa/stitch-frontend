@@ -99,6 +99,7 @@
               variant="message"
                :title="isBot ? botVersionTooltip : undefined"
              />
+            <!-- Temporary label. Cards and replies follow annotation edges and reply edges, not this type. -->
             <span v-if="message.type === 'annotation'" class="annotation-kind">annotation</span>
             <span v-if="isImported" class="imported-badge" :title="importedBadgeTitle">
               via <UserDisplay 
@@ -212,6 +213,7 @@
         </div>
 
         <div v-if="!inListView" class="header-meta">
+          <!-- Temporary type check. This opens the reply parent, not the annotated host. -->
           <button
             v-if="message.type === 'annotation' && message.parent_id"
             type="button"
@@ -1598,6 +1600,7 @@ export default {
 
     const openReplyParentInThread = async () => {
       const parentId = props.message.parent_id;
+      // Temporary: gated on the annotation message type. The parent here is a reply parent.
       if (props.message.type !== 'annotation' || !parentId) return;
       try {
         await router.push(`/messages/${parentId}`);

@@ -506,7 +506,7 @@ const mentionableUserTagSet = computed(() => {
   });
   return set;
 });
-const replyAddToAncestors = computed(() => store.getters['navigation/replyAddToAncestors']);
+const replyAddToContextualMessages = computed(() => store.getters['navigation/replyAddToContextualMessages']);
 const isReplying = computed(() => store.getters['navigation/isReplying']);
 const speedDialModalVisible = computed(() => store.getters['navigation/speedDialModalVisible']);
 const showVerifyCTA = computed(() => !props.canInteract && props.isAuthenticated && !isEmailVerified.value);
@@ -1909,7 +1909,7 @@ const sendReply = async () => {
       if (!addRecipientsMessageId.value || recipients.value.length === 0) {
         throw new Error('No message or recipients to add');
       }
-      const branchMessages = store.getters['messages/getAncestorPath'](addRecipientsMessageId.value) || [];
+      const branchMessages = store.getters['messages/notificationGrantMessages'](addRecipientsMessageId.value, true) || [];
       const targets = branchMessages.length > 0 ? branchMessages : [{ id: addRecipientsMessageId.value }];
       const additions = await addRecipientsToMessagesExcludingAuthored(targets, recipients.value);
       await store.dispatch('messages/appendLoadedRecipients', additions);
@@ -1922,11 +1922,10 @@ const sendReply = async () => {
       return;
     }
     
-    // When Add to All Ancestors is on, put each recipient on the loaded context
-    // for this reply. The messages are already on screen, so show the recipient
-    // there instead of fetching each one again.
-    if (props.targetId && recipients.value.length > 0 && replyAddToAncestors.value) {
-      const branchMessages = store.getters['messages/getAncestorPath'](props.targetId) || [];
+    // When the toggle is on, put each recipient on the messages that will be
+    // sent as this reply's context. They are already on screen.
+    if (props.targetId && recipients.value.length > 0 && replyAddToContextualMessages.value) {
+      const branchMessages = store.getters['messages/notificationGrantMessages'](props.targetId, true) || [];
       const recipientsWithoutNotification = recipients.value.map(recipient => {
         if (typeof recipient === 'string') {
           return { user_tag: recipient, notify: false };
@@ -4005,7 +4004,7 @@ defineExpose({
   overflow-y: auto;
 }
 
-/* Small, subtle toggle for "Add to all ancestors" in bot modal */
+/* Small, subtle toggle for "Add to contextual messages" in bot modal */
 .ancestors-toggle {
   display: inline-flex;
   align-items: center;
