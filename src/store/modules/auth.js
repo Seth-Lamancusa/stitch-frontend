@@ -56,9 +56,9 @@ function mapApiUserToAuthState(userData) {
       ? data.functions.filter((name) => typeof name === 'string' && name && !/\s/.test(name))
       : [],
     icon: typeof data.icon === 'string' && data.icon.trim() ? data.icon.trim() : null,
-    context_origin_id:
-      typeof data.context_origin_id === 'string' && data.context_origin_id.trim()
-        ? data.context_origin_id.trim()
+    system_context_id:
+      typeof data.system_context_id === 'string' && data.system_context_id.trim()
+        ? data.system_context_id.trim()
         : null,
   }
 }
@@ -435,10 +435,10 @@ export default {
                 typeof result.profile.icon === 'string' && result.profile.icon.trim()
                   ? result.profile.icon.trim()
                   : null,
-              context_origin_id:
-                typeof result.profile.context_origin_id === 'string' &&
-                result.profile.context_origin_id.trim()
-                  ? result.profile.context_origin_id.trim()
+              system_context_id:
+                typeof result.profile.system_context_id === 'string' &&
+                result.profile.system_context_id.trim()
+                  ? result.profile.system_context_id.trim()
                   : null,
               contact: null,
             })

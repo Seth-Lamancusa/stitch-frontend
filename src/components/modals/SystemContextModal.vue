@@ -1,13 +1,13 @@
 <template>
   <div v-if="isVisible" class="modal-overlay" @click.stop.self="closeModal">
-    <div class="context-origin-modal" @click.stop>
+    <div class="system-context-modal" @click.stop>
       <div class="modal-header">
-        <h3>Context origin</h3>
+        <h3>System context</h3>
         <button class="close-button" @click.stop="closeModal" :disabled="saving">×</button>
       </div>
 
       <div class="modal-content">
-        <p class="modal-description">Choose the message that starts this bot's context.</p>
+        <p class="modal-description">Choose the single message that is this bot's system context.</p>
         <div v-if="error" class="error-message">{{ error }}</div>
         <div class="history-list-container">
           <MessageList
@@ -57,7 +57,7 @@ const handleMessageSelect = (messageId) => {
   z-index: calc(var(--z-index-modal) + 2);
 }
 
-.context-origin-modal {
+.system-context-modal {
   background-color: var(--color-surface);
   border-radius: var(--radius-md);
   width: 90%;

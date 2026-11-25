@@ -4,7 +4,7 @@ import { useStore } from 'vuex';
 import { useRouter } from 'vue-router';
 import { useAuthentication } from '@/composables/useAuthentication';
 import DevModal from '@/components/modals/DevModal.vue';
-import ContextOriginModal from '@/components/modals/ContextOriginModal.vue';
+import SystemContextModal from '@/components/modals/SystemContextModal.vue';
 import MessagePreview from '@/components/MessagePreview.vue';
 import UserDisplay from '../common/UserDisplay.vue';
 import { FONT_PRESET_LIST, resolveMessageFont } from '@/config/fonts.js';
@@ -131,15 +131,15 @@ const showConfirmPassword = ref(false);
 // API Keys modal state
 const showApiKeysModal = ref(false);
 
-const showContextOriginPicker = ref(false);
-const contextOriginSaving = ref(false);
-const contextOriginError = ref('');
-const contextOriginMessage = ref(null);
-const contextOriginLoading = ref(false);
+const showSystemContextPicker = ref(false);
+const systemContextSaving = ref(false);
+const systemContextError = ref('');
+const systemContextMessage = ref(null);
+const systemContextLoading = ref(false);
 const pendingContextNavigation = ref(null);
 const savedIsBot = computed(() => !!(user.value?.is_bot));
-const contextOriginId = computed(() => {
-  const id = user.value?.context_origin_id;
+const systemContextId = computed(() => {
+  const id = user.value?.system_context_id;
   return typeof id === 'string' && id.trim() ? id.trim() : null;
 });
 
@@ -237,8 +237,8 @@ const onGlobalKeydown = (e) => {
 
   if (e.key === 'Escape') {
     e.preventDefault();
-    if (showContextOriginPicker.value) {
-      if (!contextOriginSaving.value) showContextOriginPicker.value = false;
+    if (showSystemContextPicker.value) {
+      if (!systemContextSaving.value) showSystemContextPicker.value = false;
       return;
     }
     closeModal();
@@ -1250,69 +1250,69 @@ const cancelClose = () => {
   pendingContextNavigation.value = null;
 };
 
-const loadContextOriginPreview = async (id) => {
+const loadSystemContextPreview = async (id) => {
   if (!id) {
-    contextOriginMessage.value = null;
-    contextOriginLoading.value = false;
+    systemContextMessage.value = null;
+    systemContextLoading.value = false;
     return;
   }
   const cached = store.getters['messages/getMessage'](id);
   if (cached) {
-    contextOriginMessage.value = cached;
-    contextOriginLoading.value = false;
+    systemContextMessage.value = cached;
+    systemContextLoading.value = false;
     return;
   }
-  contextOriginLoading.value = true;
+  systemContextLoading.value = true;
   try {
     const loaded = await store.dispatch('messages/loadMessage', id);
     const fromStore = store.getters['messages/getMessage'](id);
     const fromResult = Array.isArray(loaded)
       ? loaded.find((message) => message && (message.id === id || message._key === id))
       : null;
-    contextOriginMessage.value = fromStore || fromResult || null;
+    systemContextMessage.value = fromStore || fromResult || null;
   } catch (_) {
-    contextOriginMessage.value = null;
+    systemContextMessage.value = null;
   } finally {
-    contextOriginLoading.value = false;
+    systemContextLoading.value = false;
   }
 };
 
 watch(
-  () => [props.isOpen, contextOriginId.value],
+  () => [props.isOpen, systemContextId.value],
   ([open, id]) => {
     if (!open) return;
-    loadContextOriginPreview(id);
+    loadSystemContextPreview(id);
   },
   { immediate: true }
 );
 
-const openContextOriginPicker = () => {
-  contextOriginError.value = '';
-  showContextOriginPicker.value = true;
+const openSystemContextPicker = () => {
+  systemContextError.value = '';
+  showSystemContextPicker.value = true;
 };
 
-const contextOriginErrorMessage = (error) => {
+const systemContextErrorMessage = (error) => {
   const detail = error?.response?.data?.detail || error?.message;
-  if (detail === 'context_origin_not_visible') return 'That message is not visible from this account.';
-  if (detail === 'bot_fields_require_is_bot') return 'Save the bot setting before choosing a context origin.';
-  if (detail === 'invalid_context_origin_id') return 'Choose a message.';
-  return 'Could not save the context origin.';
+  if (detail === 'system_context_not_visible') return 'That message is not visible from this account.';
+  if (detail === 'bot_fields_require_is_bot') return 'Save the bot setting before choosing a system context.';
+  if (detail === 'invalid_system_context_id') return 'Choose a message.';
+  return 'Could not save the system context.';
 };
 
-const saveContextOrigin = async (originId) => {
-  contextOriginSaving.value = true;
-  contextOriginError.value = '';
+const saveSystemContext = async (messageId) => {
+  systemContextSaving.value = true;
+  systemContextError.value = '';
   try {
-    await store.dispatch('auth/updateProfile', { context_origin_id: originId });
-    showContextOriginPicker.value = false;
+    await store.dispatch('auth/updateProfile', { system_context_id: messageId });
+    showSystemContextPicker.value = false;
   } catch (error) {
-    contextOriginError.value = contextOriginErrorMessage(error);
+    systemContextError.value = systemContextErrorMessage(error);
   } finally {
-    contextOriginSaving.value = false;
+    systemContextSaving.value = false;
   }
 };
 
-const openContextOriginThread = (messageId) => {
+const openSystemContextThread = (messageId) => {
   if (!messageId) return;
   if (hasFormChanges.value) {
     pendingContextNavigation.value = messageId;
@@ -1900,30 +1900,30 @@ const deleteAccount = async () => {
                   </div>
                 </div>
               </div>
-            <div class="field context-origin-field">
-              <label>Context origin</label>
-              <div class="field-hint">Cosmetic for now. Clients fetch this origin id and traverse down the default chain themselves to inject it.</div>
+            <div class="field system-context-field">
+              <label>System context</label>
+              <div class="field-hint">The single message this bot uses as its system context.</div>
               <template v-if="savedIsBot">
-                <div v-if="contextOriginId" class="context-origin-preview">
+                <div v-if="systemContextId" class="system-context-preview">
                   <MessagePreview
-                    v-if="contextOriginMessage"
-                    :message="contextOriginMessage"
+                    v-if="systemContextMessage"
+                    :message="systemContextMessage"
                     compact
-                    @navigate="openContextOriginThread"
+                    @navigate="openSystemContextThread"
                   />
-                  <div v-else-if="contextOriginLoading" class="field-hint">Loading message…</div>
+                  <div v-else-if="systemContextLoading" class="field-hint">Loading message…</div>
                   <div v-else class="field-hint">This message is no longer available.</div>
-                  <div class="context-origin-actions">
-                    <button type="button" class="verify-btn" @click="openContextOriginPicker" :disabled="contextOriginSaving">Change</button>
-                    <button type="button" class="verify-btn" @click="saveContextOrigin(null)" :disabled="contextOriginSaving">Remove</button>
+                  <div class="system-context-actions">
+                    <button type="button" class="verify-btn" @click="openSystemContextPicker" :disabled="systemContextSaving">Change</button>
+                    <button type="button" class="verify-btn" @click="saveSystemContext(null)" :disabled="systemContextSaving">Remove</button>
                   </div>
                 </div>
-                <div v-else class="context-origin-actions">
-                  <button type="button" class="verify-btn" @click="openContextOriginPicker" :disabled="contextOriginSaving">Choose message</button>
+                <div v-else class="system-context-actions">
+                  <button type="button" class="verify-btn" @click="openSystemContextPicker" :disabled="systemContextSaving">Choose message</button>
                 </div>
               </template>
-              <div v-else class="field-hint">Save the bot setting before choosing a context origin.</div>
-              <div class="field-error" v-if="contextOriginError && !showContextOriginPicker">{{ contextOriginError }}</div>
+              <div v-else class="field-hint">Save the bot setting before choosing a system context.</div>
+              <div class="field-error" v-if="systemContextError && !showSystemContextPicker">{{ systemContextError }}</div>
             </div>
             <div class="field-error" v-if="botCapabilitiesError">{{ botCapabilitiesError }}</div>
           </section>
@@ -2327,12 +2327,12 @@ const deleteAccount = async () => {
           </div>
         </div>
       </div>
-      <ContextOriginModal
-        :isVisible="showContextOriginPicker"
-        :saving="contextOriginSaving"
-        :error="contextOriginError"
-        @close="showContextOriginPicker = false"
-        @select="saveContextOrigin"
+      <SystemContextModal
+        :isVisible="showSystemContextPicker"
+        :saving="systemContextSaving"
+        :error="systemContextError"
+        @close="showSystemContextPicker = false"
+        @select="saveSystemContext"
       />
     </div>
   </transition>
@@ -2885,15 +2885,15 @@ const deleteAccount = async () => {
   color: var(--color-text-secondary);
 }
 
-.context-origin-field {
+.system-context-field {
   margin-top: var(--space-md);
 }
 
-.context-origin-preview {
+.system-context-preview {
   margin-top: var(--space-sm);
 }
 
-.context-origin-actions {
+.system-context-actions {
   display: flex;
   gap: var(--space-sm);
   margin-top: var(--space-sm);
