@@ -1546,7 +1546,7 @@ export default {
     
     // Universal fetch action that routes to appropriate service based on mode.
     // channelId: optional; when set (global channel selection), inbox/history/timeline are filtered to that channel.
-    async fetchMessages({ commit, state, rootState, rootGetters }, { mode, skip = 0, limit = 15, sourceMessageId = null, showAllLinks = false, channelId = null }) {
+    async fetchMessages({ commit, state, rootState, rootGetters }, { mode, skip = 0, limit = 15, sourceMessageId = null, showAllLinks = false, channelId = null, similarRank = 'text' }) {
       try {
         // Use global selected channel when channelId not explicitly passed (for list tabs)
         const effectiveChannelId = channelId ?? rootState.navigation?.selectedChannelId ?? null;
@@ -1597,7 +1597,7 @@ export default {
           case 'similar': {
             if (!sourceMessageId) throw new Error('sourceMessageId required for similar mode');
             const SimilarMessageService = (await import('../../services/MessageService')).default;
-            const similarResponse = await SimilarMessageService.getSimilarMessages(sourceMessageId, { skip, limit });
+            const similarResponse = await SimilarMessageService.getSimilarMessages(sourceMessageId, { skip, limit, rank: similarRank });
             const similarData = similarResponse?.data || {};
             response = {
               messages: similarData.messages || [],

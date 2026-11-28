@@ -55,6 +55,11 @@ const props = defineProps({
     type: Boolean,
     default: false
   },
+  // similar mode: text overlap, or the source message's stored vector
+  similarRank: {
+    type: String,
+    default: 'text'
+  },
   // Search owns its pages. When set, custom mode shows Load more from hasMore.
   externalPaging: {
     type: Boolean,
@@ -288,7 +293,9 @@ const activePrincipalUid = computed(() => store.getters['auth/activePrincipalUid
 // Snapshots are per principal so switching profiles cannot paint the other person's list.
 const listCacheKey = computed(() => {
   const base = `${activePrincipalUid.value || 'anon'}:${props.mode}`;
-  if (props.mode === 'similar' && props.sourceMessageId) return `${base}:${props.sourceMessageId}`;
+  if (props.mode === 'similar' && props.sourceMessageId) {
+    return `${base}:${props.sourceMessageId}:${props.similarRank === 'vector' ? 'vector' : 'text'}`;
+  }
   return base;
 });
 
@@ -462,6 +469,9 @@ const buildFetchParams = ({ skip, limit }) => {
   const fetchParams = { skip, limit };
   if (props.sourceMessageId) {
     fetchParams.sourceMessageId = props.sourceMessageId;
+  }
+  if (props.mode === 'similar') {
+    fetchParams.similarRank = props.similarRank === 'vector' ? 'vector' : 'text';
   }
   if (props.mode === 'incoming-links' || props.mode === 'outgoing-links') {
     fetchParams.showAllLinks = props.showAllLinks;
@@ -829,7 +839,7 @@ watch(
   { deep: true }
 );
 
-watch([() => props.mode, () => props.sourceMessageId, () => props.showAllLinks], () => {
+watch([() => props.mode, () => props.sourceMessageId, () => props.showAllLinks, () => props.similarRank], () => {
   if (!listActive.value) return;
   clearRows();
   showList();

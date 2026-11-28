@@ -21,6 +21,7 @@ const linkType = ref(null); // 'incoming' or 'outgoing'
 const selectedMessages = ref(new Set());
 // Which list to pick stitches from: saved, BM25 similarity, or timeline.
 const selectorSource = ref('saved');
+const vectorSimilar = ref(false);
 const sourceOptions = [
   { id: 'saved', label: 'Saved', title: 'Your saved messages' },
   { id: 'similar', label: 'Similar', title: 'Messages ranked by similarity to the source' },
@@ -51,6 +52,7 @@ const resetForm = () => {
   isSelecting.value = false;
   linkType.value = null;
   selectorSource.value = 'saved';
+  vectorSimilar.value = false;
   selectedMessages.value = new Set();
 };
 
@@ -201,6 +203,18 @@ const addSelectedLinks = async () => {
           </button>
         </div>
 
+        <div
+          v-if="isSelecting && selectorSource === 'similar'"
+          class="similar-rank"
+          :title="vectorSimilar ? 'Ranking by the source message vector' : 'Ranking by word overlap'"
+        >
+          <span class="toggle-label" :class="{ active: !vectorSimilar }">Text</span>
+          <div class="toggle-switch" @click.stop="vectorSimilar = !vectorSimilar">
+            <div class="toggle-slider" :class="{ active: vectorSimilar }"></div>
+          </div>
+          <span class="toggle-label" :class="{ active: vectorSimilar }">Vector</span>
+        </div>
+
         <!-- Tab Navigation - only show when not selecting -->
         <div v-if="!isSelecting" class="tab-navigation">
           <button 
@@ -242,8 +256,9 @@ const addSelectedLinks = async () => {
           
           <div v-else class="messages-container">
             <MessageList
-              :key="selectorMode"
+              :key="`${selectorMode}:${vectorSimilar ? 'vector' : 'text'}`"
               :mode="selectorMode"
+              :similarRank="selectorSource === 'similar' && vectorSimilar ? 'vector' : 'text'"
               :sourceMessageId="message?.id"
               :showAllLinks="showAllLinks"
               :hideHeader="true"
@@ -463,6 +478,16 @@ const addSelectedLinks = async () => {
   color: var(--color-primary);
   border-color: var(--color-primary);
   background-color: var(--color-surface);
+}
+
+.similar-rank {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-md);
+  padding: var(--space-sm) var(--space-lg);
+  border-bottom: 1px solid var(--color-border);
+  flex-shrink: 0;
 }
 
 .tab-navigation {

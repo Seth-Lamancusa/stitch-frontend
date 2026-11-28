@@ -328,11 +328,12 @@ export default {
   },
 
   // Rank messages by BM25 overlap with messageId. tags may mix #tags and @users.
-  async getSimilarMessages(messageId, { tags = [], match = 'any', skip = 0, limit = 15, from = null, to = null } = {}) {
+  async getSimilarMessages(messageId, { tags = [], match = 'any', skip = 0, limit = 15, from = null, to = null, rank = 'text' } = {}) {
     const headers = getAuthHeaders()
     const params = new URLSearchParams()
     if (Array.isArray(tags) && tags.length > 0) params.set('tags', tags.join(','))
     if (match) params.set('match', match)
+    if (rank === 'vector') params.set('rank', 'vector')
     appendDateRange(params, from, to)
     params.set('skip', String(skip))
     params.set('limit', String(limit))
