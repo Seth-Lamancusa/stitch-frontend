@@ -6,7 +6,7 @@ import WebSocketService from '../../services/ws/WebSocketService'
 import GraphLayoutService from '../../services/GraphLayoutService.js'
 import { contentText, getAuthorDisplayName, getAuthorUid, getAuthorUserTag, testerFlags } from '../../utils/messageCompat.js'
 import { continuationId, withoutAnnotation } from '../../utils/annotations.js'
-import { notificationLine, replyOnAnnotation } from '../../utils/notificationContext.js'
+import { annotationContextLine, annotationThreadIds, notificationLine } from '../../utils/notificationContext.js'
 import {
   activeContextWalk,
   chooseBranchChild,
@@ -1000,6 +1000,43 @@ export default {
       commit('SET_CONTEXT_VIEW', { anchorId: anchor.id, ids: windowIds });
       return { anchorId: anchor.id, windowIds };
     },
+
+    // The annotation line as a thread. Same ids a reply would send, plus the
+    // replies under the annotation. Missing ids are loaded before the walk is shown.
+    async viewAnnotationLine({ commit, state, dispatch }, messageId) {
+      if (!messageId) return null;
+      if (!state.messages[messageId]) await dispatch('loadMessage', messageId);
+      let message = state.messages[messageId];
+      if (!message) return null;
+      const hostId = message.host_id;
+      if (hostId && !state.messages[hostId]) await dispatch('loadMessage', hostId);
+      const rootId = message.annotation_id || messageId;
+      if (!state.messages[rootId]) await dispatch('loadMessage', rootId);
+      await dispatch('loadDefaultOutgoingChain', rootId);
+
+      const lookup = (id) => state.messages[id] || state.messages[String(id)] || null;
+      const ids = annotationThreadIds(messageId, {
+        getMessage: lookup,
+        listMessages: () => Object.values(state.messages),
+        isOpen: (id) => !!state.openAnnotationIds[id],
+      });
+      if (!ids.length) return null;
+
+      const stored = (id) => !!(state.messages[id] || state.messages[String(id)]);
+      const missing = ids.filter((id) => !stored(id));
+      if (missing.length) {
+        try {
+          const loaded = await MessageService.getMessagesByIds(missing);
+          if (loaded.length) commit('SET_MESSAGES', loaded);
+        } catch (error) {
+          console.error('[messages] annotation line load failed', { messageId, error });
+        }
+      }
+      const present = ids.filter((id) => stored(id));
+      if (!present.length) return null;
+      commit('SET_CONTEXT_VIEW', { anchorId: messageId, ids: present });
+      return { anchorId: messageId, windowIds: present };
+    },
     
     // REMOVED setBranchPath - no longer needed since in_branch_path flags are unused
     
@@ -1367,8 +1404,7 @@ export default {
           subject, 
           channel_ids,
           context,
-          extras,
-          parentId ? getters.replyOnAnnotation(parentId) : false
+          extras
         );
 
         
@@ -2317,12 +2353,33 @@ export default {
       }));
     },
 
-    async createAnnotation({ commit }, { targetId, content, part = null }) {
+    async createAnnotation({ state, commit }, { targetId, content, part = null, recipients }) {
       try {
+        const staged = Array.isArray(recipients)
+          ? recipients.map(recipient => {
+              if (!recipient || typeof recipient !== 'object') return null;
+              if (!recipient.user_tag && !recipient.uid) return null;
+              return {
+                user_tag: recipient.user_tag,
+                uid: recipient.uid,
+                public: recipient.public !== undefined ? recipient.public : true,
+                notify: recipient.notify !== undefined ? recipient.notify : false,
+                bot_version_id: recipient.bot_version_id ?? recipient.botVersionId ?? null,
+              };
+            }).filter(Boolean)
+          : undefined;
+        const partIndex = Number.isInteger(part) ? part : null
+        const context = annotationContextLine(targetId, partIndex, {
+          getMessage: (id) => state.messages[id] || state.messages[String(id)] || null,
+          listMessages: () => Object.values(state.messages),
+          isOpen: (id) => !!state.openAnnotationIds[id],
+        })
         const result = await MessageService.sendAnnotation({
           targetId,
           content,
-          part
+          part: partIndex,
+          recipients: staged,
+          context,
         });
         const message = result.data;
         commit('CACHE_ANNOTATION', message);
@@ -2398,8 +2455,12 @@ export default {
     },
     
     getLoadedMessages: (state) => {
-      // Temporary list filter. Once these documents are ordinary messages, hide them by the annotation edge.
-      const messages = Object.values(state.messages).filter((message) => message?.type !== 'annotation');
+      const messages = Object.values(state.messages).filter((message) => {
+        if (!message) return false
+        if (Number.isInteger(message.part_index)) return false
+        if (message.annotation_id && message.annotation_id === message.id) return false
+        return true
+      });
       // Sort messages by timestamp with newest first by default
       return messages.sort((a, b) => {
         const dateA = new Date(a.timestamp);
@@ -2444,21 +2505,13 @@ export default {
     },
 
     // Notification line for a message. includeMessage appends it, for a reply.
-    // A ping appends it only when an open annotation splits it. The server cuts part ranges.
+    // A ping appends it only when an open annotation splits the host into part ids.
     notificationContext: (state) => (messageId, includeMessage = false) => {
       return notificationLine(messageId, {
         getMessage: (id) => state.messages[id] || state.messages[String(id)] || null,
         listMessages: () => Object.values(state.messages),
         isOpen: (id) => !!state.openAnnotationIds[id],
         includeMessage,
-      });
-    },
-
-    // True when a ping or reply on this message is inside an annotation chain.
-    replyOnAnnotation: (state) => (messageId) => {
-      return replyOnAnnotation(messageId, {
-        getMessage: (id) => state.messages[id] || state.messages[String(id)] || null,
-        listMessages: () => Object.values(state.messages),
       });
     },
 

@@ -27,7 +27,7 @@ export default {
   // recipients can be:
   //   - String: "alice" or "@alice" or "uid:abc123" (defaults to notify=true, public=true)
   //   - Object: {user_tag: "alice", public: true, notify: false} for per-recipient control
-  async sendReply(parentId, content, isPrivate = false, recipients = [], content_author = null, tags = null, files = null, subject = null, channel_ids = null, context = null, extras = null, replyOnAnnotation = false) {
+  async sendReply(parentId, content, isPrivate = false, recipients = [], content_author = null, tags = null, files = null, subject = null, channel_ids = null, context = null, extras = null) {
     const headers = getAuthHeaders()
 
     const messageData = { content, public: !isPrivate, recipients }
@@ -39,8 +39,6 @@ export default {
     if (Array.isArray(channel_ids)) messageData.channel_ids = channel_ids
     if (Array.isArray(context)) messageData.context = context
     if (extras) messageData.extras = extras
-    if (replyOnAnnotation) messageData.reply_on_annotation = true
-
     try {
       // Debug logging for outgoing payload
       // Note: avoid logging full content to keep logs concise
@@ -117,15 +115,18 @@ export default {
     return loaded
   },
 
-  async sendAnnotation({ targetId, content, part = null }) {
-    // The server copies the host's public flag, recipients, and channels.
-    // type is temporary. target_id is what writes the annotation edge.
+  async sendAnnotation({ targetId, content, part = null, recipients, context = null }) {
+    // The server copies the host's public flag, recipients, and channels
+    // when those fields are omitted. target_id and part choose the annotation edge.
+    // context is the visible branch, the same id list a reply would send.
     const messageData = {
-      type: 'annotation',
+      type: 'message',
       content,
       target_id: targetId
     }
     if (Number.isInteger(part)) messageData.part = part
+    if (Array.isArray(recipients)) messageData.recipients = recipients
+    if (Array.isArray(context) && context.length > 0) messageData.context = context
 
     const response = await apiClient.post(`/messages`, [messageData], { headers: getAuthHeaders() })
     const results = Array.isArray(response.data) ? response.data : []
@@ -339,11 +340,10 @@ export default {
   },
 
   // Ping recipients of a message
-  async pingMessage(id, recipients, context = null, replyOnAnnotation = false) {
+  async pingMessage(id, recipients, context = null) {
     const headers = getAuthHeaders()
     const payload = { recipients }
     if (Array.isArray(context)) payload.context = context
-    if (replyOnAnnotation) payload.reply_on_annotation = true
     return apiClient.post(`/messages/${id}/ping`, payload, { headers })
   },
 }

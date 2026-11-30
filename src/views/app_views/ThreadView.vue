@@ -1173,7 +1173,10 @@ const loadInitialContent = async (targetMessageId, reason = 'mount') => {
   };
 
   try {
-    store.commit('messages/CLEAR_CONTEXT_VIEW');
+    const walkIds = store.state.messages.contextView?.ids;
+    const keepWalk = Array.isArray(walkIds)
+      && walkIds.some((id) => String(id) === String(targetMessageId));
+    if (!keepWalk) store.commit('messages/CLEAR_CONTEXT_VIEW');
     beginPageSession();
     isContainerVisible.value = false;
     shouldShowMarkers.value = false;
@@ -1752,8 +1755,7 @@ const handleAddRecipients = async (recipients, addToContextualMessages = true) =
       console.log('[ThreadView] pingRecipients payload (preserve bot_version_id)', pingRecipients);
       
       const context = contextEntries.length > 0 ? contextEntries : null;
-      const onAnnotation = store.getters['messages/replyOnAnnotation'](messageId);
-      await MessageService.pingMessage(messageId, pingRecipients, context, onAnnotation);
+      await MessageService.pingMessage(messageId, pingRecipients, context);
     }
 
     // The branch grant already updated messages on screen. A single-message add

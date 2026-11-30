@@ -239,7 +239,7 @@ const props = defineProps({
 
 const store = useStore()
 const router = useRouter()
-const open = ref(false)
+const open = ref(!!store.state.messages.openAnnotationIds?.[props.annotationId])
 const hover = ref(false)
 const confirming = ref(false)
 const deleting = ref(false)
@@ -358,20 +358,34 @@ onBeforeUnmount(() => {
   }
 })
 
-watch(open, (isOpen) => {
-  if (props.annotationId) {
-    store.commit('messages/SET_ANNOTATION_OPEN', { id: props.annotationId, open: isOpen })
+watch(
+  () => !!store.state.messages.openAnnotationIds?.[props.annotationId],
+  (isOpen) => {
+    if (isOpen !== open.value) open.value = isOpen
   }
+)
+
+function loadOpenChain() {
   loadToken += 1
-  if (!isOpen) {
-    loadingReplies.value = false
-    return
-  }
   const token = loadToken
   walkReplyChain(token).catch((error) => {
     console.error('[annotation] reply chain load failed', error)
   })
+}
+
+watch(open, (isOpen) => {
+  if (props.annotationId) {
+    store.commit('messages/SET_ANNOTATION_OPEN', { id: props.annotationId, open: isOpen })
+  }
+  if (!isOpen) {
+    loadToken += 1
+    loadingReplies.value = false
+    return
+  }
+  loadOpenChain()
 })
+
+if (open.value) loadOpenChain()
 
 // A pinged recipient answers as the next reply. Pull that message in once its id
 // is on the chain and its body is not loaded yet.
@@ -442,7 +456,11 @@ async function openInThread(message) {
   const id = message?.id
   if (!id) return
   try {
-    await router.push(`/messages/${id}`)
+    const result = await store.dispatch('messages/viewAnnotationLine', id)
+    const anchor = result?.anchorId || id
+    if (String(router.currentRoute.value.params?.id) !== String(anchor)) {
+      await router.push(`/messages/${anchor}`)
+    }
   } catch (error) {
     console.error('[annotation] open in thread failed', error)
   }

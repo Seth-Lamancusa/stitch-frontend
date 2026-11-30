@@ -9,7 +9,7 @@
   >
     <div class="recipient-modal" @click.stop>
       <div class="modal-header">
-        <h3>{{ isActuallyAddingToExisting ? 'Add Recipients' : 'Recipients (new message)' }}</h3>
+        <h3>{{ modalTitle }}</h3>
         <button v-if="!inline" class="close-button" @click.stop="closeModal">×</button>
       </div>
       
@@ -90,7 +90,8 @@
 
         <!-- Search and Add Section -->
         <div class="search-and-add-section">
-          <p class="modal-description" v-if="!isAddMode && !isPublic">Private replies require at least one recipient</p>
+          <p class="modal-description" v-if="usesDraftRecipients">Recipients for this annotation</p>
+          <p class="modal-description" v-else-if="!isAddMode && !isPublic">Private replies require at least one recipient</p>
           <p class="modal-description" v-else-if="!isAddMode">Recipients for public replies (optional)</p>
           <p class="section-header" v-else-if="isActuallyAddingToExisting">Add new recipients</p>
           <p class="section-header" v-else>Recipients</p>
@@ -294,7 +295,7 @@
                     :available-versions="getAvailableVersions(recipient)"
                     compact
                     :model-value="botVersionSelection[recipient.uid]"
-                    @update:modelValue="(val) => { botVersionSelection[recipient.uid] = val; store.dispatch('navigation/setRecipientBotVersion', { uid: recipient.uid, versionId: val }); }"
+                    @update:modelValue="(val) => { botVersionSelection[recipient.uid] = val; commitBotVersion(recipient.uid, val); }"
                   />
                   <button 
                     @click.stop="() => toggleRecipientVisibility(index)"
@@ -364,7 +365,7 @@
                     :available-versions="getAvailableVersions(recipient)"
                     compact
                     :model-value="botVersionSelection[recipient.uid]"
-                    @update:modelValue="(val) => { botVersionSelection[recipient.uid] = val; store.dispatch('navigation/setRecipientBotVersion', { uid: recipient.uid, versionId: val }); }"
+                    @update:modelValue="(val) => { botVersionSelection[recipient.uid] = val; commitBotVersion(recipient.uid, val); }"
                   />
                   <button 
                     @click.stop="() => toggleRecipientVisibility(index)"
@@ -439,7 +440,7 @@
         
         <!-- New message mode: Only show "Done" button -->
         <div v-else>
-          <div class="descendants-toggle-container">
+          <div v-if="!usesDraftRecipients" class="descendants-toggle-container">
             <label class="descendants-toggle">
               <input 
                 type="checkbox" 
@@ -547,10 +548,15 @@ const props = defineProps({
   messageId: {
     type: [String, Number],
     default: null
+  },
+  // When set, edits stay on this list. The reply draft is left alone.
+  draftRecipients: {
+    type: Array,
+    default: undefined
   }
 });
 
-const emit = defineEmits(['close', 'done', 'add-recipients', 'recipient-removed']);
+const emit = defineEmits(['close', 'done', 'add-recipients', 'recipient-removed', 'update:draftRecipients']);
 
 // Setup store
 const store = useStore();
@@ -648,14 +654,109 @@ const deduplicateRecipients = (recipientEdges, currentUserUid) => {
 };
 
 // Computed
+const usesDraftRecipients = computed(() => Array.isArray(props.draftRecipients));
+
+const modalTitle = computed(() => {
+  if (props.isAddMode && props.existingRecipients && props.existingRecipients.length > 0) {
+    return 'Add Recipients';
+  }
+  if (usesDraftRecipients.value) return 'Recipients';
+  return 'Recipients (new message)';
+});
+
+function replaceDraft(next) {
+  emit('update:draftRecipients', next);
+}
+
+function addToDraft(recipient) {
+  const list = props.draftRecipients || [];
+  if (list.some(item => item.uid === recipient.uid)) return;
+  replaceDraft([
+    ...list,
+    {
+      ...recipient,
+      isNew: true,
+      isExisting: false,
+      notify: recipient.notify !== undefined ? recipient.notify : true
+    }
+  ]);
+}
+
+function removeDraftAt(index) {
+  const list = [...(props.draftRecipients || [])];
+  if (index < 0 || index >= list.length) return;
+  list.splice(index, 1);
+  replaceDraft(list);
+}
+
+function patchDraft(index, patch) {
+  const list = props.draftRecipients || [];
+  if (!list[index]) return;
+  replaceDraft(list.map((recipient, i) => (i === index ? { ...recipient, ...patch } : recipient)));
+}
+
+function commitAddRecipient(recipient) {
+  if (usesDraftRecipients.value) {
+    addToDraft(recipient);
+    return;
+  }
+  store.dispatch('navigation/addRecipient', recipient);
+}
+
+function commitRemoveRecipient(index) {
+  if (usesDraftRecipients.value) {
+    removeDraftAt(index);
+    return;
+  }
+  store.dispatch('navigation/removeRecipient', index);
+}
+
+function commitToggleVisibility(index) {
+  if (usesDraftRecipients.value) {
+    const recipient = (props.draftRecipients || [])[index];
+    if (!recipient) return;
+    patchDraft(index, { public: recipient.public !== false ? false : true });
+    return;
+  }
+  store.dispatch('navigation/toggleRecipientVisibility', index);
+}
+
+function commitToggleNotify(index) {
+  if (usesDraftRecipients.value) {
+    const recipient = (props.draftRecipients || [])[index];
+    if (!recipient) return;
+    patchDraft(index, { notify: recipient.notify !== undefined ? !recipient.notify : false });
+    return;
+  }
+  store.dispatch('navigation/toggleRecipientNotify', index);
+}
+
+function commitBotVersion(uid, versionId) {
+  if (usesDraftRecipients.value) {
+    replaceDraft((props.draftRecipients || []).map(recipient => (
+      recipient.uid === uid ? { ...recipient, bot_version_id: versionId } : recipient
+    )));
+    return;
+  }
+  store.dispatch('navigation/setRecipientBotVersion', { uid, versionId });
+}
+
+function commitClearRecipients() {
+  if (usesDraftRecipients.value) {
+    replaceDraft([]);
+    return;
+  }
+  return store.dispatch('navigation/clearRecipients');
+}
+
 const recipients = computed(() => {
+  if (usesDraftRecipients.value) return props.draftRecipients;
   if (props.isAddMode) {
     // In add mode, show only the staged recipients for adding to existing message
     return store.getters['navigation/addModeRecipients'];
-  } else {
-    // In new message mode, show the recipients for the new message draft
-    return store.getters['navigation/replyRecipients'];
   }
+  // In new message mode, show the recipients for the new message draft
+  return store.getters['navigation/replyRecipients'];
 });
 
 // Computed property for deduplicated existing recipients
@@ -760,7 +861,7 @@ watch(
       // Default (leftmost option) means "unspecified", which should let the backend/bots fall back.
       if (!(recipient.uid in botVersionSelection)) {
         botVersionSelection[recipient.uid] = null;
-        store.dispatch('navigation/setRecipientBotVersion', { uid: recipient.uid, versionId: null });
+        commitBotVersion(recipient.uid, null);
       }
     });
 
@@ -819,11 +920,12 @@ const canRemoveExistingRecipient = computed(() => {
 
 // New computed property to check if there are new recipients staged
 const hasNewRecipients = computed(() => {
-  const newRecipients = props.isAddMode 
-    ? store.getters['navigation/addModeRecipients'] 
-    : store.getters['navigation/replyRecipients'];
-  const result = newRecipients.length > 0;
-  return result;
+  const newRecipients = usesDraftRecipients.value
+    ? (props.draftRecipients || [])
+    : (props.isAddMode
+      ? store.getters['navigation/addModeRecipients']
+      : store.getters['navigation/replyRecipients']);
+  return newRecipients.length > 0;
 });
 
 // Computed property to check if any removal operation is in progress
@@ -950,7 +1052,7 @@ const handleDoneOrCancel = () => {
   // Only clear recipients if in add mode (not new message mode)
   if (!isNewMessageMode.value && props.isAddMode) {
     // Clear any staged recipients
-    store.dispatch('navigation/clearRecipients');
+    commitClearRecipients();
   }
   
   closeModal();
@@ -966,7 +1068,7 @@ const onAddRecipientsComplete = async () => {
   
   try {
     // Clear the new recipients list after successful addition
-    await store.dispatch('navigation/clearRecipients');
+    await commitClearRecipients();
     console.log('[RecipientsModal] Add operation complete - modal stays open');
     
     // Force a re-check of existing recipients
@@ -1095,7 +1197,7 @@ const selectSearchResult = (user) => {
     console.log('[RecipientsModal] Adding recipient to store:', recipientToAdd);
     
     // Add the recipient right away with default visibility
-    store.dispatch('navigation/addRecipient', recipientToAdd);
+    commitAddRecipient(recipientToAdd);
     
     // Clear the input
     newRecipient.value = '';
@@ -1138,7 +1240,7 @@ const removeRecipient = async (index, recipient) => {
     if (!props.messageId) {
       console.log('[RecipientsModal] ✅ PATH: Removing staged recipient in new message mode');
       // Simply remove from navigation store
-      store.dispatch('navigation/removeRecipient', index);
+      commitRemoveRecipient(index);
       return;
     }
 
@@ -1150,7 +1252,7 @@ const removeRecipient = async (index, recipient) => {
       const newIndex = addModeRecipients.findIndex(r => r.uid === recipient.uid);
       console.log('[RecipientsModal] Found staged recipient at index:', newIndex, 'in addModeRecipients');
       if (newIndex !== -1) {
-        store.dispatch('navigation/removeRecipient', newIndex);
+        commitRemoveRecipient(newIndex);
       }
       return;
     }
@@ -1206,7 +1308,7 @@ const confirmRemoveRecipient = async (propagateToDescendants) => {
     const currentRecipients = store.getters['navigation/replyRecipients'];
     const recipientIndex = currentRecipients.findIndex(r => r.uid === recipient.uid);
     if (recipientIndex !== -1) {
-      store.dispatch('navigation/removeRecipient', recipientIndex);
+      commitRemoveRecipient(recipientIndex);
     }
     
     // Emit update event to parent to refresh existing recipients display
@@ -1279,10 +1381,9 @@ const pingRecipient = async (recipient) => {
     }
 
     await MessageService.pingMessage(
-      props.messageId, 
+      props.messageId,
       recipientsToPing,
-      context,
-      store.getters['messages/replyOnAnnotation'](props.messageId)
+      context
     );
     
     // Refresh the message data to reflect any changes
@@ -1329,12 +1430,12 @@ const handleOverlayClick = () => {
 const toggleRecipientVisibility = (index) => {
   // Since we're now iterating directly over the navigation store recipients,
   // we can pass the index directly
-  store.dispatch('navigation/toggleRecipientVisibility', index);
+  commitToggleVisibility(index);
 };
 
 const toggleRecipientNotify = (index) => {
   // Toggle notify preference for staged recipient in add mode
-  store.dispatch('navigation/toggleRecipientNotify', index);
+  commitToggleNotify(index);
 };
 
 // Speed dial state and methods
@@ -1352,7 +1453,7 @@ const toggleSpeedDialUser = (user) => {
   if (isSpeedDialUserSelected(user)) {
     const index = recipients.value.findIndex(recipient => recipient.uid === user.uid);
     if (index !== -1) {
-      store.dispatch('navigation/removeRecipient', index);
+      commitRemoveRecipient(index);
     }
   } else {
     const managedUsers = store.getters['auth/managedUsers'] || [];
@@ -1362,7 +1463,7 @@ const toggleSpeedDialUser = (user) => {
     });
     const isBot = !!(user.is_bot ?? user.isBot ?? managedMatch?.is_bot ?? managedMatch?.isBot);
 
-    store.dispatch('navigation/addRecipient', {
+    commitAddRecipient({
       uid: user.uid,
       display_name: user.display_name,
       user_tag: user.user_tag,

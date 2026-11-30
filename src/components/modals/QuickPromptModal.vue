@@ -122,8 +122,7 @@ const addSelectedUsers = async () => {
     });
     
     const context = contextEntries.length > 0 ? contextEntries : null;
-    const onAnnotation = store.getters['messages/replyOnAnnotation'](targetMessageId.value);
-    await MessageService.pingMessage(targetMessageId.value, pingRecipients, context, onAnnotation);
+    await MessageService.pingMessage(targetMessageId.value, pingRecipients, context);
 
     if (!addToContextualMessages.value) {
       await store.dispatch('messages/refreshLoadedAncestors', {

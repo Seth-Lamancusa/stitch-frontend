@@ -99,8 +99,7 @@
               variant="message"
                :title="isBot ? botVersionTooltip : undefined"
              />
-            <!-- Temporary label. Cards and replies follow annotation edges and reply edges, not this type. -->
-            <span v-if="message.type === 'annotation'" class="annotation-kind">annotation</span>
+            <span v-if="message.annotation_id === message.id" class="annotation-kind">annotation</span>
             <span v-if="isImported" class="imported-badge" :title="importedBadgeTitle">
               via <UserDisplay 
                 :display-name="message.import_info.importer_user_tag"
@@ -213,14 +212,13 @@
         </div>
 
         <div v-if="!inListView" class="header-meta">
-          <!-- Temporary type check. This opens the reply parent, not the annotated host. -->
           <button
-            v-if="message.type === 'annotation' && message.parent_id"
+            v-if="message.host_id && (message.annotation_thread || Number.isInteger(message.part_index))"
             type="button"
             class="annotation-parent-thread"
-            title="Open reply parent in thread"
-            aria-label="Open reply parent in thread"
-            @click.stop="openReplyParentInThread"
+            title="Open host thread"
+            aria-label="Open host thread"
+            @click.stop="returnToHost"
           >
             <svg viewBox="0 0 16 16" aria-hidden="true">
               <path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M13 8H3.5M7.5 4.25 3.25 8 7.5 11.75" />
@@ -660,6 +658,23 @@ export default {
 
     const isViewingContext = ref(false);
 
+    const returnToHost = async () => {
+      const hostId = props.message?.host_id;
+      if (!hostId) return;
+      const annotationId = props.message.annotation_id;
+      if (annotationId) {
+        store.commit('messages/SET_ANNOTATION_OPEN', { id: annotationId, open: true });
+      }
+      store.commit('messages/CLEAR_CONTEXT_VIEW');
+      if (String(route.params.id) !== String(hostId)) {
+        try {
+          await router.push(`/messages/${hostId}`);
+        } catch (error) {
+          console.error('[MessageNode] return to host failed', error);
+        }
+      }
+    };
+
     const viewStoredContext = async () => {
       if (isViewingContext.value) return;
       isViewingContext.value = true;
@@ -758,6 +773,21 @@ export default {
         loading: () => isSavingMessage.value,
         active: () => isMessageSaved.value,
         customClass: () => isMessageSaved.value ? 'save-active' : ''
+      },
+      {
+        id: 'host-thread',
+        emoji: '↩',
+        text: 'Host',
+        desktopVisible: true,
+        mobileVisible: true,
+        adminOnly: false,
+        handler: returnToHost,
+        condition: () => {
+          const hostId = props.message?.host_id;
+          if (!hostId) return false;
+          return props.message.annotation_thread === true || Number.isInteger(props.message.part_index);
+        },
+        disabled: () => false
       },
       {
         id: 'view-context',
@@ -1598,17 +1628,6 @@ export default {
       emit('refreshReplies', props.message.id);
     };
 
-    const openReplyParentInThread = async () => {
-      const parentId = props.message.parent_id;
-      // Temporary: gated on the annotation message type. The parent here is a reply parent.
-      if (props.message.type !== 'annotation' || !parentId) return;
-      try {
-        await router.push(`/messages/${parentId}`);
-      } catch (error) {
-        console.error('[MessageNode] open reply parent failed', error);
-      }
-    };
-
     // Check if this message has siblings that can be navigated to
     const hasSiblings = computed(() => {
       void store.state.messages.structureVersion;
@@ -2231,7 +2250,7 @@ export default {
       isDefaultOutgoingChild,
       shouldShowLinkSwitcher,
       handleSwitchParent,
-      openReplyParentInThread,
+      returnToHost,
       isCentered,
       // Props for template access
       message: toRef(props, 'message'),

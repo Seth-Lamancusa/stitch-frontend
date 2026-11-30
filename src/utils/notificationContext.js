@@ -36,68 +36,73 @@ function findEdge(annotationId, listMessages) {
   return null
 }
 
-function hostEntry(hostId, part, partStart) {
-  const entry = { id: hostId, meta: { role: 'host' } }
-  if (Number.isInteger(partStart) && partStart > 0) {
-    entry.part_start = partStart
-    entry.meta.part = partStart
-  }
-  if (Number.isInteger(part) && part >= 0) {
-    entry.part_end = part
-    entry.meta.part = part
-  }
-  return entry
-}
-
-function annotationMeta(hostId, part, role) {
-  const meta = { role, host_id: hostId }
-  if (Number.isInteger(part) && part >= 0) meta.part = part
-  return meta
-}
-
-function threadEntries(ref, hostId, deps) {
-  const entries = [{ id: ref.id, meta: annotationMeta(hostId, ref.part, 'annotation') }]
+function threadEntries(ref, deps) {
+  const entries = [{ id: ref.id }]
   const annotation = deps.getMessage(ref.id)
   if (!annotation) return entries
   for (const reply of continuationChain(annotation, deps.getMessage)) {
-    if (reply?.id) entries.push({ id: reply.id, meta: annotationMeta(hostId, ref.part, 'annotation_reply') })
+    if (reply?.id) entries.push({ id: reply.id })
   }
   return entries
 }
 
-// An open card is drawn under its part, so the host is split around that thread.
-// A later part is a new slice starting after the card, not a repeat of the prefix.
+// Part ids through `throughPart`, with open threads inserted after their part.
+// A missing id means the rewrite has not minted parts yet, so the host stays one id.
+function partSpan(host, groups, throughPart) {
+  const ids = host?.part_ids
+  const complete = Array.isArray(ids) && Number.isInteger(throughPart) && throughPart >= 0
+    && [...Array(throughPart + 1).keys()].every((index) => typeof ids[index] === 'string' && ids[index])
+  if (!complete) {
+    const entries = [{ id: host.id }]
+    for (const group of groups) {
+      for (const ref of group.refs) entries.push(...threadEntries(ref, group.deps))
+    }
+    return entries
+  }
+  const entries = []
+  let cursor = 0
+  for (const group of groups) {
+    for (let index = cursor; index <= group.part; index += 1) {
+      entries.push({ id: ids[index] })
+    }
+    for (const ref of group.refs) entries.push(...threadEntries(ref, group.deps))
+    cursor = group.part + 1
+  }
+  for (let index = cursor; index <= throughPart; index += 1) {
+    entries.push({ id: ids[index] })
+  }
+  return entries
+}
+
+function groupParts(refs, deps) {
+  const groups = []
+  for (const ref of refs) {
+    if (!Number.isInteger(ref.part)) continue
+    const last = groups[groups.length - 1]
+    if (!last || last.part !== ref.part) groups.push({ part: ref.part, refs: [ref], deps })
+    else last.refs.push(ref)
+  }
+  return groups
+}
+
+// An open card is drawn under its part. The host becomes part ids through that
+// part, then the annotation and the replies on screen. Later parts stay out.
+// A whole-message annotation leaves the host as one id.
 function expandHost(message, deps) {
   const openRefs = screenOrder(annotationRefs(message), deps.getMessage)
     .filter((ref) => deps.isOpen(ref.id))
   if (openRefs.length === 0) return [{ id: message.id }]
 
-  const partGroups = []
-  const wholeRefs = []
-  for (const ref of openRefs) {
-    if (!Number.isInteger(ref.part)) {
-      wholeRefs.push(ref)
-      continue
-    }
-    const last = partGroups[partGroups.length - 1]
-    if (!last || last.part !== ref.part) partGroups.push({ part: ref.part, refs: [ref] })
-    else last.refs.push(ref)
-  }
-
-  const count = Array.isArray(message.parts) && message.parts.length > 0 ? message.parts.length : null
+  const partRefs = openRefs.filter((ref) => Number.isInteger(ref.part))
+  const wholeRefs = openRefs.filter((ref) => !Number.isInteger(ref.part))
   const entries = []
-  let cursor = 0
-  for (const group of partGroups) {
-    entries.push(hostEntry(message.id, group.part, cursor))
-    for (const ref of group.refs) entries.push(...threadEntries(ref, message.id, deps))
-    cursor = group.part + 1
+  if (partRefs.length === 0) entries.push({ id: message.id })
+  else {
+    const groups = groupParts(partRefs, deps)
+    const through = groups[groups.length - 1].part
+    entries.push(...partSpan(message, groups, through))
   }
-
-  const moreAfter = count == null ? partGroups.length > 0 : cursor < count
-  if (partGroups.length === 0) entries.push(hostEntry(message.id))
-  else if (moreAfter && cursor > 0) entries.push(hostEntry(message.id, null, cursor))
-
-  for (const ref of wholeRefs) entries.push(...threadEntries(ref, message.id, deps))
+  for (const ref of wholeRefs) entries.push(...threadEntries(ref, deps))
   return entries
 }
 
@@ -112,13 +117,14 @@ function lineBefore(messageId, deps, seen) {
     const refs = screenOrder(annotationRefs(edge.host), deps.getMessage)
     const index = refs.findIndex((ref) => ref.id === message.id)
     const earlier = (index === -1 ? [] : refs.slice(0, index)).filter((ref) => deps.isOpen(ref.id))
-    const entries = [...prefix]
-    for (const ref of earlier) {
-      entries.push(hostEntry(edge.host.id, ref.part))
-      entries.push({ id: ref.id, meta: annotationMeta(edge.host.id, ref.part, 'annotation') })
+    const earlierParts = earlier.filter((ref) => Number.isInteger(ref.part))
+    if (!Number.isInteger(edge.part)) {
+      if (earlierParts.length === 0) return [...prefix, { id: edge.host.id }]
+      const groups = groupParts(earlierParts, deps)
+      return [...prefix, ...partSpan(edge.host, groups, groups[groups.length - 1].part)]
     }
-    entries.push(hostEntry(edge.host.id, edge.part))
-    return entries
+    const groups = groupParts(earlierParts, deps)
+    return [...prefix, ...partSpan(edge.host, groups, edge.part)]
   }
   const parentId = visibleIncomingId(message)
   if (!parentId || parentId === message.id || seen.has(parentId)) return []
@@ -127,52 +133,69 @@ function lineBefore(messageId, deps, seen) {
   return [...lineBefore(parentId, deps, seen), ...parentEntries]
 }
 
-function lineSplits(entries) {
-  return entries.some((entry) => entry?.meta?.role === 'annotation' || entry?.meta?.role === 'annotation_reply')
+function lineSplits(message, entries) {
+  return entries.length > 1 || entries.some((entry) => entry?.id && entry.id !== message?.id)
 }
 
-// Messages that precede messageId on screen. An annotation target is the host
-// cut through its part, with earlier open annotation cards in screen order.
-// A later message splits each ancestor around annotation cards that are open,
-// and includes the reply thread showing in that card.
-// The message itself is split the same way when an annotation on it is open.
-// includeMessage also appends it when nothing is open. A ping omits that case,
-// because the server delivers the unsliced message beside the line.
+function lineDeps({ getMessage, listMessages, isOpen } = {}) {
+  return {
+    getMessage: (id) => (typeof getMessage === 'function' ? getMessage(id) : null),
+    listMessages: typeof listMessages === 'function' ? listMessages : () => [],
+    isOpen: (id) => (typeof isOpen === 'function' ? !!isOpen(id) : false),
+  }
+}
+
+// Context stored on a new annotation: the visible branch through the host,
+// with open annotations expanded. A part annotation continues the host through
+// that part. Parts that are not minted yet stay as the host id.
+export function annotationContextLine(hostId, part, options = {}) {
+  const deps = lineDeps(options)
+  const prefix = lineBefore(hostId, deps, new Set())
+  const host = hostId ? deps.getMessage(hostId) : null
+  if (!host?.id) return prefix
+  if (!Number.isInteger(part)) return [...prefix, ...expandHost(host, deps)]
+  const openRefs = screenOrder(annotationRefs(host), deps.getMessage)
+    .filter((ref) => Number.isInteger(ref.part) && ref.part <= part && deps.isOpen(ref.id))
+  return [...prefix, ...partSpan(host, groupParts(openRefs, deps), part)]
+}
+
+// Messages that precede messageId on screen. An open annotation replaces the
+// host with part ids through the annotated part, then that annotation and the
+// replies showing under it. Closed annotations add nothing, and the host stays
+// one id. includeMessage appends the message. A ping omits an unsplit message
+// because the server delivers it beside the line.
 export function notificationLine(messageId, {
   getMessage,
   listMessages,
   isOpen,
   includeMessage = false,
 } = {}) {
-  const deps = {
-    getMessage: (id) => (typeof getMessage === 'function' ? getMessage(id) : null),
-    listMessages: typeof listMessages === 'function' ? listMessages : () => [],
-    isOpen: (id) => (typeof isOpen === 'function' ? !!isOpen(id) : false),
-  }
+  const deps = lineDeps({ getMessage, listMessages, isOpen })
   const line = lineBefore(messageId, deps, new Set())
   const message = messageId ? deps.getMessage(messageId) : null
   if (message?.id) {
     const expanded = expandHost(message, deps)
-    if (includeMessage || lineSplits(expanded)) line.push(...expanded)
+    if (includeMessage || lineSplits(message, expanded)) line.push(...expanded)
   }
   return line
 }
 
-// True when this message is an annotation, or a reply under one.
-// The host must be loaded, because the annotation edge lives on the host.
-export function replyOnAnnotation(messageId, { getMessage, listMessages } = {}) {
-  const lookup = typeof getMessage === 'function' ? getMessage : () => null
-  const hosts = typeof listMessages === 'function' ? listMessages : () => []
+// The strung-out annotation: the same line a reply would send, then the replies
+// under that annotation. The clicked message stays in the list.
+export function annotationThreadIds(messageId, deps) {
+  const lookup = deps?.getMessage
+  const message = typeof lookup === 'function' ? lookup(messageId) : null
+  const rootId = message?.annotation_id || messageId
+  const ids = []
   const seen = new Set()
-  let currentId = messageId
-  while (currentId && !seen.has(currentId)) {
-    seen.add(currentId)
-    const message = lookup(currentId)
-    if (!message?.id) return false
-    if (findEdge(message.id, hosts)) return true
-    const parentId = visibleIncomingId(message)
-    if (!parentId || parentId === message.id) return false
-    currentId = parentId
+  const push = (id) => {
+    if (!id || seen.has(id)) return
+    seen.add(id)
+    ids.push(id)
   }
-  return false
+  for (const entry of notificationLine(rootId, { ...deps, includeMessage: true })) push(entry?.id)
+  const root = typeof lookup === 'function' ? lookup(rootId) : null
+  for (const reply of continuationChain(root, lookup)) push(reply?.id)
+  push(messageId)
+  return ids
 }

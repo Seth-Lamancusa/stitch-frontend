@@ -53,6 +53,9 @@
             @keydown.escape.prevent="closePart"
           />
           <div class="annotation-composer-actions">
+            <button type="button" class="annotation-recipients" @click="showRecipients = true">
+              Recipients ({{ recipients.length }})
+            </button>
             <button type="submit" :disabled="sending || !draft.trim()">Save</button>
             <button type="button" @click="closePart">Cancel</button>
           </div>
@@ -84,11 +87,23 @@
         @keydown.escape.prevent="closeWhole"
       />
       <div class="annotation-composer-actions">
+        <button type="button" class="annotation-recipients" @click="showRecipients = true">
+          Recipients ({{ recipients.length }})
+        </button>
         <button type="submit" :disabled="sending || !draft.trim()">Save</button>
         <button type="button" @click="closeWhole">Cancel</button>
       </div>
       <p v-if="error" class="annotation-error">{{ error }}</p>
     </form>
+    <RecipientsModal
+      v-if="showRecipients"
+      :is-visible="true"
+      :is-public="hostIsPublic"
+      :is-add-mode="false"
+      :draft-recipients="recipients"
+      @update:draft-recipients="setRecipients"
+      @close="showRecipients = false"
+    />
   </div>
 </template>
 
@@ -97,6 +112,8 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useStore } from 'vuex'
 import FormattedContent from './FormattedContent/index.vue'
 import AnnotationRow from './AnnotationRow.vue'
+import RecipientsModal from './modals/RecipientsModal.vue'
+import { testerFlags } from '../utils/messageCompat.js'
 import {
   annotationRefs,
   displayParts,
@@ -124,10 +141,14 @@ const store = useStore()
 const activePart = ref(null)
 const composePart = ref(null)
 const draft = ref('')
+const recipients = ref([])
+const showRecipients = ref(false)
 const sending = ref(false)
 const error = ref('')
 const partComposerRef = ref(null)
 const wholeComposerRef = ref(null)
+
+const hostIsPublic = computed(() => props.message?.public !== false && props.message?.public !== 0)
 
 const parts = computed(() => (props.renderParts ? displayParts(props.message) : null))
 const showParts = computed(() => Array.isArray(parts.value) && parts.value.length > 0)
@@ -148,11 +169,55 @@ watch(annotationIds, () => {
 watch(() => props.composingWhole, async (open) => {
   if (!open) return
   composePart.value = null
-  draft.value = ''
-  error.value = ''
+  resetComposer()
   await nextTick()
   focusComposer(wholeComposerRef.value)
 })
+
+function audienceFromHost(message, user) {
+  const list = []
+  const seen = new Set()
+  const actorUid = user?.uid || null
+  const actorTag = typeof user?.user_tag === 'string' ? user.user_tag.toLowerCase() : ''
+
+  function add(person, isPublic, notify) {
+    const uid = person?.uid
+    if (!uid || seen.has(uid) || uid === actorUid) return
+    const tag = typeof person.user_tag === 'string' ? person.user_tag : ''
+    if (tag && actorTag && tag.toLowerCase() === actorTag) return
+    seen.add(uid)
+    list.push({
+      uid,
+      display_name: person.display_name,
+      user_tag: tag || null,
+      is_bot: !!(person.is_bot ?? person.isBot),
+      ...testerFlags(person),
+      available_versions: person.available_versions ?? person.availableVersions ?? null,
+      public: isPublic,
+      notify
+    })
+  }
+
+  const author = message?.author
+  if (author && typeof author === 'object') add(author, true, true)
+  const raw = Array.isArray(message?.recipients) ? message.recipients : []
+  for (const recipient of raw) {
+    const flag = recipient.public ?? recipient.is_public
+    add(recipient, flag == null ? true : !!flag, false)
+  }
+  return list
+}
+
+function resetComposer() {
+  draft.value = ''
+  error.value = ''
+  recipients.value = audienceFromHost(props.message, store.getters['auth/user'])
+  showRecipients.value = false
+}
+
+function setRecipients(next) {
+  recipients.value = Array.isArray(next) ? next : []
+}
 
 function partActive(index) {
   return activePart.value === index || composePart.value === index
@@ -175,8 +240,7 @@ function focusComposer(target) {
 
 async function openPart(index) {
   composePart.value = index
-  draft.value = ''
-  error.value = ''
+  resetComposer()
   emit('done-whole')
   await nextTick()
   focusComposer(partComposerRef.value)
@@ -184,13 +248,11 @@ async function openPart(index) {
 
 function closePart() {
   composePart.value = null
-  draft.value = ''
-  error.value = ''
+  resetComposer()
 }
 
 function closeWhole() {
-  draft.value = ''
-  error.value = ''
+  resetComposer()
   emit('done-whole')
 }
 
@@ -203,7 +265,8 @@ async function submit(part) {
     await store.dispatch('messages/createAnnotation', {
       targetId: props.message.id,
       content,
-      part: Number.isInteger(part) ? part : null
+      part: Number.isInteger(part) ? part : null,
+      recipients: recipients.value
     })
     draft.value = ''
     if (Number.isInteger(part)) closePart()
@@ -319,6 +382,10 @@ async function submit(part) {
   display: flex;
   gap: 8px;
   margin-top: 4px;
+}
+
+.annotation-recipients {
+  margin-right: auto;
 }
 
 .annotation-composer-actions button {
