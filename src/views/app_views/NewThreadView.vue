@@ -638,9 +638,9 @@ onMounted(async () => {
     loadChannels();
     store.dispatch('speedDial/fetchSpeedDial');
   }
-  // Focus the reply box textarea on mount
+  // Focus the reply box on desktop. On mobile, leave the keyboard closed until the user taps the composer.
   nextTick(() => {
-    if (replyBox.value) {
+    if (replyBox.value && window.innerWidth > 768) {
       replyBox.value.focus();
     }
   });

@@ -698,6 +698,10 @@ const ensureReplyingActive = () => {
 
 // Bottom sheet methods
 const focusTextarea = () => {
+  // New thread on mobile should not steal focus; that opens the keyboard immediately.
+  if (props.isNewThread && typeof window !== 'undefined' && window.innerWidth <= 768) {
+    return;
+  }
   // Always focus the message textarea when opening (never start in subject)
   const delay = props.isNewThread ? 450 : 350;
   const tryFocus = () => {
