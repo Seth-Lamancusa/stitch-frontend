@@ -23,14 +23,14 @@ const MARKETING_REDIRECTS = {
   '/about': `${MARKETING_ORIGIN}/about.html`,
   '/terms': `${MARKETING_ORIGIN}/legal.html`,
   '/legal': `${MARKETING_ORIGIN}/legal.html`,
-  '/bots': `${MARKETING_ORIGIN}/models.html`,
-  '/models': `${MARKETING_ORIGIN}/models.html`,
-  '/how': `${MARKETING_ORIGIN}/product.html`,
-  '/features': `${MARKETING_ORIGIN}/product.html`,
-  '/architecture': `${MARKETING_ORIGIN}/product.html`,
-  '/chats': `${MARKETING_ORIGIN}/product.html`,
+  '/bots': `${MARKETING_ORIGIN}/platform.html#hosted-models`,
+  '/models': `${MARKETING_ORIGIN}/platform.html#hosted-models`,
+  '/how': `${MARKETING_ORIGIN}/platform.html`,
+  '/features': `${MARKETING_ORIGIN}/platform.html`,
+  '/architecture': `${MARKETING_ORIGIN}/platform.html`,
+  '/chats': `${MARKETING_ORIGIN}/platform.html`,
   '/pricing': `${MARKETING_ORIGIN}/pricing.html`,
-  '/roadmap': `${MARKETING_ORIGIN}/roadmap.html`,
+  '/roadmap': `${MARKETING_ORIGIN}/about.html#roadmap`,
   '/join': `${MARKETING_ORIGIN}/join.html`,
   '/contact': `${MARKETING_ORIGIN}/contact.html`,
 };
@@ -185,7 +185,10 @@ const router = createRouter({
 router.beforeEach(async (to, from, next) => {
   const marketingTarget = MARKETING_REDIRECTS[to.path];
   if (marketingTarget) {
-    window.location.replace(marketingTarget + (to.hash || ''));
+    const targetUrl = to.hash
+      ? marketingTarget.split('#')[0] + to.hash
+      : marketingTarget;
+    window.location.replace(targetUrl);
     return false;
   }
 

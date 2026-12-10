@@ -4,7 +4,6 @@
       <p class="kicker">Stitch beta</p>
       <h1>Weekly survey</h1>
       <p class="week">{{ survey.date }}</p>
-      <p v-if="tierNote" class="note">{{ tierNote }}</p>
 
       <div v-for="question in survey.questions" :key="question.id" class="field">
         <div class="prompt">
@@ -227,13 +226,6 @@ const survey = ref(null)
 const answers = reactive({})
 const error = ref('')
 const busy = ref(false)
-
-const tierNote = computed(() => {
-  if (survey.value?.tier === 'committed') {
-    return 'This one counts toward your Committed tier.'
-  }
-  return ''
-})
 
 const isCheckboxAnswer = (ans) => {
   return ans != null && typeof ans === 'object' && !Array.isArray(ans) && ('selected' in ans || 'text' in ans)

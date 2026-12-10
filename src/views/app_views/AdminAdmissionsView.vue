@@ -9,7 +9,8 @@
         <h1 class="page-title">Join lists</h1>
         <p class="page-description">
           Who is on each list, the note they left, whether they can register, and whether they have API access.
-          Admit opens registration on a platform list. On an API list it grants API access, and on API beta it also marks them as a tester.
+          Admit opens registration on a platform list. On Platform beta it also marks them as a tester and emails a register link.
+          On an API list it grants API access, and on API beta it also marks them as a tester.
         </p>
       </div>
 
