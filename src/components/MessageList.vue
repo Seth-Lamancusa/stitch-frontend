@@ -80,7 +80,7 @@ const router = useRouter();
 const route = useRoute();
 
 // Define emits
-const emit = defineEmits(['messageClicked', 'selectionChanged', 'load-more']);
+const emit = defineEmits(['messageClicked', 'selectionChanged', 'load-more', 'linkError']);
 
 const isAllLoaded = ref(false);
 const currentSkip = ref(0);
@@ -313,6 +313,19 @@ const linkType = computed(() => {
   if (props.mode === 'outgoing-links') return 'outgoing';
   return null;
 });
+
+const canRemoveLink = (thread) => {
+  if (!user.value) return false;
+  if (!thread?.link_uid) return true;
+  return thread.link_uid === activePrincipalUid.value;
+};
+
+const linkDeleteError = (error) => {
+  if (error?.response?.status === 403 || error?.message === 'Write permission required') {
+    return 'You can only remove stitches you created.';
+  }
+  return 'Failed to remove stitch. Please try again.';
+};
 
 // Get reply count from child_ids
 function getReplyCount(message) {
@@ -859,50 +872,38 @@ const handleMessageSelection = (messageId) => {
 // Handle link deletion
 const handleLinkDelete = async (linkData) => {
   try {
-    console.log('[MessageList] Handling link delete:', linkData);
-    
-    // Set loading state for this specific message
     deletingLinkId.value = linkData.messageId;
-    
-    // Determine the correct messageIdFrom and messageIdTo based on link type
+    emit('linkError', '');
+
     let messageIdFrom, messageIdTo;
-    
+
     if (linkData.linkType === 'incoming') {
-      // For incoming links: the message in the list links TO the source message
       messageIdFrom = linkData.messageId;
       messageIdTo = linkData.sourceMessageId;
     } else if (linkData.linkType === 'outgoing') {
-      // For outgoing links: the source message links TO the message in the list
       messageIdFrom = linkData.sourceMessageId;
       messageIdTo = linkData.messageId;
     } else {
-      console.error('[MessageList] Invalid link type:', linkData.linkType);
+      emit('linkError', 'Failed to remove stitch. Please try again.');
       return;
     }
-    
-    // Call the store action to delete the link
+
     const success = await store.dispatch('messages/deleteLink', {
       messageIdFrom,
       messageIdTo,
       linkType: linkData.linkType,
       sourceMessageId: linkData.sourceMessageId
     });
-    
+
     if (success) {
-      console.log('[MessageList] Link deleted successfully, refreshing list');
-      
-      // Refresh the message list to reflect the deletion
-      // Reset pagination and reload from the beginning
       await loadFromStart();
     } else {
-      console.error('[MessageList] Failed to delete link');
-      // Could show a toast notification here
+      emit('linkError', 'Failed to remove stitch. Please try again.');
     }
   } catch (error) {
     console.error('[MessageList] Error deleting link:', error);
-    // Could show an error toast notification here
+    emit('linkError', linkDeleteError(error));
   } finally {
-    // Clear loading state
     deletingLinkId.value = null;
   }
 };
@@ -981,13 +982,13 @@ const handleLinkDelete = async (linkData) => {
       <!-- Messages list - now using MessagePreview component -->
       <div 
         v-for="thread in threads" 
-        :key="thread.id" 
+        :key="thread.link_uid ? `${thread.id}:${thread.link_uid}` : thread.id" 
         class="message-list-item"
         :class="{ 'selectable': selectable, 'link-mode': isLinkMode }"
       >
         <!-- Link delete button - positioned outside MessagePreview -->
         <button 
-          v-if="isLinkMode"
+          v-if="isLinkMode && canRemoveLink(thread)"
           @click.stop="handleLinkDelete({
             messageId: thread.id,
             linkType: linkType,

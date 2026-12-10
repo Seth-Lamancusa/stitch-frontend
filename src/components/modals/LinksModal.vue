@@ -101,6 +101,7 @@ const cancelSelection = () => {
   linkType.value = null;
   selectorSource.value = 'saved';
   selectedMessages.value = new Set();
+  errorMessage.value = '';
 };
 
 // Add selected links and return to viewing
@@ -249,12 +250,7 @@ const addSelectedLinks = async () => {
         </div>
 
         <div class="modal-content">
-          <div v-if="isLoading" class="loading-state">
-            <div class="spinner"></div>
-            <p>Loading messages...</p>
-          </div>
-          
-          <div v-else class="messages-container">
+          <div class="messages-container">
             <MessageList
               :key="`${selectorMode}:${vectorSimilar ? 'vector' : 'text'}`"
               :mode="selectorMode"
@@ -267,12 +263,13 @@ const addSelectedLinks = async () => {
               :selectable="isSelecting"
               @messageClicked="handleMessageClick"
               @selectionChanged="handleSelectionChanged"
+              @linkError="errorMessage = $event"
             />
           </div>
-          
-          <div v-if="errorMessage" class="error-message">
-            {{ errorMessage }}
-          </div>
+        </div>
+
+        <div v-if="errorMessage" class="error-message" role="alert">
+          {{ errorMessage }}
         </div>
         
         <div class="modal-footer">
@@ -419,24 +416,6 @@ const addSelectedLinks = async () => {
   flex: 1;
   overflow-y: auto;
   min-height: 0;
-}
-
-.loading-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-md);
-  padding: var(--space-xl);
-  color: var(--color-text-secondary);
-}
-
-.spinner {
-  width: 24px;
-  height: 24px;
-  border: 2px solid rgba(0, 0, 0, 0.1);
-  border-radius: 50%;
-  border-top-color: var(--color-primary);
-  animation: spin 1s linear infinite;
 }
 
 @keyframes spin {
@@ -622,8 +601,9 @@ const addSelectedLinks = async () => {
   border: 1px solid var(--color-error);
   border-radius: var(--radius-sm);
   padding: var(--space-sm);
-  margin-top: var(--space-md);
+  margin: var(--space-sm) var(--space-lg) 0;
   font-size: var(--font-size-sm);
+  flex-shrink: 0;
 }
 
 .toggle-container {
