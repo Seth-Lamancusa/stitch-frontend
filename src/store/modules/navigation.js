@@ -765,6 +765,8 @@ export default {
         const isCurrentUser = isCurrentUserAuthor(message, currentUser);
         
         if (!isCurrentUser && !addedUids.has(authorUid)) {
+          // For annotations and replies to annotations, default notify to false
+          const isAnnotationContext = !!message.annotation_id;
           const authorRecipient = {
             uid: authorUid,
             display_name: getAuthorDisplayName(message),
@@ -773,7 +775,7 @@ export default {
             ...testerFlags(message.author),
             available_versions: message.author?.available_versions ?? message.author?.availableVersions ?? null,
             public: true,
-            notify: true
+            notify: !isAnnotationContext
           };
           newRecipients.push(authorRecipient);
           addedUids.add(authorUid);
@@ -784,7 +786,8 @@ export default {
       }
       
       // 6. Add all recipients from the parent message (all with notify: false)
-      // Default behavior: parent recipients get notify: false, only parent author gets notify: true
+      // Default behavior: parent recipients get notify: false, parent author gets notify: true
+      // Exception: for annotations and replies to annotations, all recipients (including author) get notify: false
       // This matches bot service: include_original_recipients = True
       if (message.recipients && Array.isArray(message.recipients)) {
         message.recipients.forEach(recipient => {
