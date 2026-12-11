@@ -199,7 +199,7 @@ function audienceFromHost(message, user) {
   }
 
   const author = message?.author
-  if (author && typeof author === 'object') add(author, true, true)
+  if (author && typeof author === 'object') add(author, true, false)
   const raw = Array.isArray(message?.recipients) ? message.recipients : []
   for (const recipient of raw) {
     const flag = recipient.public ?? recipient.is_public
