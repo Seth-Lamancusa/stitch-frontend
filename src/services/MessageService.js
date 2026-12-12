@@ -117,7 +117,8 @@ export default {
 
   async sendAnnotation({ targetId, content, part = null, recipients, context = null }) {
     // The server copies the host's public flag, recipients, and channels
-    // when those fields are omitted. target_id and part choose the annotation edge.
+    // when those fields are omitted, and forces notify off. target_id and part
+    // choose the annotation edge.
     // context is the visible branch, the same id list a reply would send.
     const messageData = {
       type: 'message',

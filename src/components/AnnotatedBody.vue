@@ -101,6 +101,7 @@
       :is-public="hostIsPublic"
       :is-add-mode="false"
       :draft-recipients="recipients"
+      :allow-notify="false"
       @update:draft-recipients="setRecipients"
       @close="showRecipients = false"
     />

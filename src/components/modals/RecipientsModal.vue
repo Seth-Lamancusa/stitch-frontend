@@ -308,7 +308,8 @@
                     <div class="visibility-slider" :class="{ 'is-visible': recipient.public !== false }"></div>
                   </button>
 
-                  <button 
+                  <button
+                    v-if="allowNotify"
                     @click.stop="() => toggleRecipientNotify(index)"
                     class="notify-toggle-btn"
                     :class="{ 'notify': recipient.notify !== false, 'silent': recipient.notify === false }"
@@ -377,7 +378,8 @@
                     <span class="visibility-emoji hidden-emoji">🙈</span>
                     <div class="visibility-slider" :class="{ 'is-visible': recipient.public !== false }"></div>
                   </button>
-                  <button 
+                  <button
+                    v-if="allowNotify"
                     @click.stop="() => toggleRecipientNotify(index)"
                     class="notify-toggle-btn"
                     :class="{ 'notify': recipient.notify !== false, 'silent': recipient.notify === false }"
@@ -553,6 +555,10 @@ const props = defineProps({
   draftRecipients: {
     type: Array,
     default: undefined
+  },
+  allowNotify: {
+    type: Boolean,
+    default: true
   }
 });
 
@@ -677,7 +683,9 @@ function addToDraft(recipient) {
       ...recipient,
       isNew: true,
       isExisting: false,
-      notify: recipient.notify !== undefined ? recipient.notify : true
+      notify: props.allowNotify
+        ? (recipient.notify !== undefined ? recipient.notify : true)
+        : false
     }
   ]);
 }

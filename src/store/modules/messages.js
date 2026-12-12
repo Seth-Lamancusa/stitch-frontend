@@ -2363,7 +2363,7 @@ export default {
                 user_tag: recipient.user_tag,
                 uid: recipient.uid,
                 public: recipient.public !== undefined ? recipient.public : true,
-                notify: recipient.notify !== undefined ? recipient.notify : false,
+                notify: false,
                 bot_version_id: recipient.bot_version_id ?? recipient.botVersionId ?? null,
               };
             }).filter(Boolean)
