@@ -33,6 +33,7 @@
         @exitSelection="exitSelectionMode"
         @logout="logout"
         @openProfile="openProfileModal"
+        @cancelContext="cancelContextView"
         :context-label="contextLabel"
       />
       
@@ -216,6 +217,7 @@
         @exitSelection="exitSelectionMode"
         @logout="logout"
         @openProfile="openProfileModal"
+        @cancelContext="cancelContextView"
         :context-label="contextLabel"
       />
 
@@ -2162,6 +2164,16 @@ const openProfileModal = (scrollTo) => {
 const closeProfileModal = () => {
   isProfileModalOpen.value = false;
   profileScrollTo.value = '';
+};
+
+const cancelContextView = async () => {
+  const standId = messageId.value;
+  const leave = await endContextWalk(standId);
+  if (leave !== 'cleared') return;
+  if (standId) {
+    await store.dispatch('messages/prepareBranchPath', standId);
+  }
+  await renderThread(false, true);
 };
 
 const contextLabel = computed(() => {

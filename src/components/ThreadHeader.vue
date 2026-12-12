@@ -68,9 +68,20 @@
           </button>
         </div>
 
-        <p v-if="contextLabel" class="header-context" :title="`Context of ${contextLabel}`">
-          Context of {{ contextLabel }}
-        </p>
+        <div v-if="contextLabel" class="header-context" :title="`Context of ${contextLabel}`">
+          <span class="header-context-text">Context of {{ contextLabel }}</span>
+          <button
+            type="button"
+            class="header-context-close"
+            aria-label="Cancel context"
+            title="Cancel context"
+            @click="$emit('cancelContext')"
+          >
+            <svg class="btn-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
+              <path d="M5 5l10 10M15 5 5 15" />
+            </svg>
+          </button>
+        </div>
       </div>
 
       <div class="header-trailing">
@@ -164,7 +175,7 @@ const props = defineProps({
   contextLabel: { type: String, default: '' },
 });
 
-defineEmits(['back', 'openGraph', 'openTreeOptions', 'copy', 'copyThread', 'saveDefaultThread', 'exitSelection', 'logout', 'openProfile']);
+defineEmits(['back', 'openGraph', 'openTreeOptions', 'copy', 'copyThread', 'saveDefaultThread', 'exitSelection', 'logout', 'openProfile', 'cancelContext']);
 
 const openSettingsModal = () => {
   store.dispatch('ui/setSettingsModalOpen', true);
@@ -297,14 +308,45 @@ const selectionCountLabel = computed(() => {
 }
 
 .header-context {
+  display: flex;
+  align-items: center;
+  gap: 2px;
   min-width: 0;
   flex: 1 1 auto;
-  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+.header-context-text {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--font-size-sm);
-  color: var(--color-text-secondary);
+}
+
+.header-context-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.header-context-close:hover {
+  background-color: var(--color-surface-hover);
+  color: var(--color-text);
+}
+
+.header-context-close .btn-icon {
+  width: 14px;
+  height: 14px;
 }
 
 .selection-count {
