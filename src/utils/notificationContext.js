@@ -159,6 +159,32 @@ export function annotationContextLine(hostId, part, options = {}) {
   return [...prefix, ...partSpan(host, groupParts(openRefs, deps), part)]
 }
 
+// The structural line, with the on-screen rows before the host in front.
+// A context walk can show messages that are not the host's reply parents.
+// Rows after the host stay out. The host's own expansion is kept.
+export function annotationContextFromScreen(hostId, part, screenIds, options = {}) {
+  const structural = annotationContextLine(hostId, part, options)
+  const screen = Array.isArray(screenIds) ? screenIds.filter((id) => id != null && id !== '') : []
+  let at = -1
+  for (let index = 0; index < screen.length; index += 1) {
+    if (String(screen[index]) === String(hostId)) at = index
+  }
+  if (at < 0) return structural
+  const before = screen.slice(0, at).map((id) => String(id))
+  const beforeSet = new Set(before)
+  const tail = []
+  let inTail = false
+  for (const entry of structural) {
+    if (!inTail && entry?.id != null && beforeSet.has(String(entry.id))) continue
+    inTail = true
+    tail.push(entry)
+  }
+  if (!tail.length) tail.push({ id: hostId })
+  const tailIds = new Set(tail.map((entry) => (entry?.id == null ? '' : String(entry.id))))
+  const prefix = before.filter((id) => !tailIds.has(id)).map((id) => ({ id }))
+  return [...prefix, ...tail]
+}
+
 // Messages that precede messageId on screen. An open annotation replaces the
 // host with part ids through the annotated part, then that annotation and the
 // replies showing under it. Closed annotations add nothing, and the host stays

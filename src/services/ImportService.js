@@ -10,7 +10,7 @@ class ImportService {
    * @param {boolean} isPublic
    * @param {Object} options - { sourcePlatform }
    */
-  async importQuoteConversation(messages, recipients = [], isPublic = true, options = {}) {
+  async importQuoteConversation(messages, recipients = [], isPublic = false, options = {}) {
     const endpoint = '/messages/import/quote';
 
     const payload = (messages || []).map(m => {

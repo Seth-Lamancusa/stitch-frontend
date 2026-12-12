@@ -1243,7 +1243,7 @@ const ensureMentionRecipient = (user) => {
       ...testerFlags(user),
       available_versions: user.available_versions ?? user.availableVersions ?? null,
       email: user.email,
-      public: true,
+      public: false,
       notify: true  // Tagged users get notify: true (they replace parent author as notification recipient)
     });
     

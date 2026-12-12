@@ -420,7 +420,7 @@ const confirmAction = async () => {
         uid: selectedUser.value.uid,
         display_name: selectedUser.value.display_name,
         user_tag: selectedUser.value.user_tag,
-        public: true
+        public: false
       };
       
       // Use batch add (no propagation param needed as we have explicit IDs)

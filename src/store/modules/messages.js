@@ -6,7 +6,7 @@ import WebSocketService from '../../services/ws/WebSocketService'
 import GraphLayoutService from '../../services/GraphLayoutService.js'
 import { contentText, getAuthorDisplayName, getAuthorUid, getAuthorUserTag, testerFlags } from '../../utils/messageCompat.js'
 import { continuationId, withoutAnnotation } from '../../utils/annotations.js'
-import { annotationContextLine, annotationThreadIds, notificationLine } from '../../utils/notificationContext.js'
+import { annotationContextFromScreen, annotationThreadIds, notificationLine } from '../../utils/notificationContext.js'
 import {
   activeContextWalk,
   chooseBranchChild,
@@ -1219,7 +1219,7 @@ export default {
               is_bot: !!(incoming.is_bot ?? incoming.isBot),
               ...testerFlags(incoming),
               available_versions: incoming.available_versions ?? incoming.availableVersions ?? null,
-              public: incoming.public !== false && incoming.visible !== false,
+              public: incoming.public === true || incoming.visible === true,
               added_by: addedBy,
               added_by_tag: addedByTag,
               timestamp: stamp,
@@ -1363,7 +1363,7 @@ export default {
                   return {
                     user_tag: recipient.user_tag,
                     uid: recipient.uid,
-                    public: recipient.public !== undefined ? recipient.public : true,
+                    public: recipient.public === true,
                     notify: recipient.notify !== undefined ? recipient.notify : true,
                     // Preserve per-recipient bot routing selection.
                     // Backend can merge this into message-level extras for webhook deliveries.
@@ -2353,7 +2353,7 @@ export default {
       }));
     },
 
-    async createAnnotation({ state, commit }, { targetId, content, part = null, recipients }) {
+    async createAnnotation({ state, getters, commit }, { targetId, content, part = null, recipients }) {
       try {
         const staged = Array.isArray(recipients)
           ? recipients.map(recipient => {
@@ -2362,18 +2362,24 @@ export default {
               return {
                 user_tag: recipient.user_tag,
                 uid: recipient.uid,
-                public: recipient.public !== undefined ? recipient.public : true,
-                notify: false,
+                public: recipient.public === true,
+                notify: recipient.notify === true,
                 bot_version_id: recipient.bot_version_id ?? recipient.botVersionId ?? null,
               };
             }).filter(Boolean)
           : undefined;
         const partIndex = Number.isInteger(part) ? part : null
-        const context = annotationContextLine(targetId, partIndex, {
-          getMessage: (id) => state.messages[id] || state.messages[String(id)] || null,
-          listMessages: () => Object.values(state.messages),
-          isOpen: (id) => !!state.openAnnotationIds[id],
-        })
+        const displayed = getters.getDisplayedBranch(targetId) || []
+        const context = annotationContextFromScreen(
+          targetId,
+          partIndex,
+          displayed.map(message => message?.id),
+          {
+            getMessage: (id) => state.messages[id] || state.messages[String(id)] || null,
+            listMessages: () => Object.values(state.messages),
+            isOpen: (id) => !!state.openAnnotationIds[id],
+          },
+        )
         const result = await MessageService.sendAnnotation({
           targetId,
           content,

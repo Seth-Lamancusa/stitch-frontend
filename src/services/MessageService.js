@@ -25,7 +25,7 @@ const getAuthHeaders = () => ({})
 export default {
   // Send a message or reply (supports optional tags)
   // recipients can be:
-  //   - String: "alice" or "@alice" or "uid:abc123" (defaults to notify=true, public=true)
+  //   - String: "alice" or "@alice" or "uid:abc123" (defaults to notify=true, public=false)
   //   - Object: {user_tag: "alice", public: true, notify: false} for per-recipient control
   async sendReply(parentId, content, isPrivate = false, recipients = [], content_author = null, tags = null, files = null, subject = null, channel_ids = null, context = null, extras = null) {
     const headers = getAuthHeaders()
@@ -117,8 +117,8 @@ export default {
 
   async sendAnnotation({ targetId, content, part = null, recipients, context = null }) {
     // The server copies the host's public flag, recipients, and channels
-    // when those fields are omitted, and forces notify off. target_id and part
-    // choose the annotation edge.
+    // when those fields are omitted. Copied recipients are not notified.
+    // target_id and part choose the annotation edge.
     // context is the visible branch, the same id list a reply would send.
     const messageData = {
       type: 'message',
@@ -185,7 +185,7 @@ export default {
 
   // Add recipients to the named messages. Related messages are not discovered.
   // recipients can be:
-  //   - String: "alice" or "@alice" or "uid:abc123" (defaults to notify=true, public=true)
+  //   - String: "alice" or "@alice" or "uid:abc123" (defaults to notify=true, public=false)
   //   - Object: {user_tag: "alice", public: true, notify: false} for per-recipient control
   async addRecipientsToMessage(messageIdOrIds, recipients) {
     const headers = getAuthHeaders()

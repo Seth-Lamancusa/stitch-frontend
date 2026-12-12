@@ -63,7 +63,7 @@ export default {
     // Search tab form + result pages, keyed by principal uid ('anon' when logged out)
     searchSessions: {},
     replySettings: {
-      isPublic: true,
+      isPublic: false,
       recipients: [],  // Recipients for new message drafts
       addToContextualMessages: true, // Default: also add staged recipients to the messages sent with the notification
       tags: [], // Draft tags staged for the pending reply
@@ -83,7 +83,7 @@ export default {
     // Global recipients modal state
     recipientsModal: {
       isVisible: false,
-      isPublic: true,
+      isPublic: false,
       isAddMode: false,
       existingRecipients: [],
       messageId: null
@@ -239,7 +239,7 @@ export default {
     TOGGLE_REPLY_RECIPIENT_VISIBILITY(state, index) {
       if (state.replySettings.recipients[index]) {
         const recipient = state.replySettings.recipients[index];
-        const next = recipient.public !== false ? false : true;
+        const next = recipient.public === true ? false : true;
         recipient.public = next;
       }
     },
@@ -289,7 +289,7 @@ export default {
     TOGGLE_ADD_MODE_RECIPIENT_VISIBILITY(state, index) {
       if (state.addModeRecipients[index]) {
         const recipient = state.addModeRecipients[index];
-        const next = recipient.public !== false ? false : true;
+        const next = recipient.public === true ? false : true;
         recipient.public = next;
       }
     },
@@ -370,7 +370,7 @@ export default {
     
     HIDE_RECIPIENTS_MODAL(state) {
       state.recipientsModal.isVisible = false;
-      state.recipientsModal.isPublic = true;
+      state.recipientsModal.isPublic = false;
       state.recipientsModal.isAddMode = false;
       state.recipientsModal.existingRecipients = [];
       state.recipientsModal.messageId = null;
@@ -774,7 +774,7 @@ export default {
             is_bot: authorIsBot || !!message.author?.isBot,
             ...testerFlags(message.author),
             available_versions: message.author?.available_versions ?? message.author?.availableVersions ?? null,
-            public: true,
+            public: false,
             notify: !isAnnotationContext
           };
           newRecipients.push(authorRecipient);
@@ -818,7 +818,7 @@ export default {
             is_bot: !!(recipient.is_bot ?? recipient.isBot),
             ...testerFlags(recipient),
             available_versions: recipient.available_versions ?? recipient.availableVersions ?? null,
-            public: (recipient.public !== false),
+            public: recipient.public === true,
             // Default behavior: all parent recipients get notify: false
             // (parent author already added with notify: true in step 5)
             notify: false

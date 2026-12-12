@@ -93,7 +93,7 @@ const addSelectedUsers = async () => {
       uid: user.uid,
       display_name: user.display_name,
       user_tag: user.user_tag,
-      public: true,
+      public: false,
       visible: true
     }));
 

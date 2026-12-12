@@ -300,12 +300,12 @@
                   <button 
                     @click.stop="() => toggleRecipientVisibility(index)"
                     class="visibility-toggle-btn"
-                    :class="{ 'visible': recipient.public !== false, 'invisible': recipient.public === false }"
-                    :title="recipient.public !== false ? 'Visible (CC)' : 'Hidden (BCC)'"
+                    :class="{ 'visible': recipient.public === true, 'invisible': recipient.public !== true }"
+                    :title="recipient.public === true ? 'Visible (CC)' : 'Hidden (BCC)'"
                   >
                     <span class="visibility-emoji visible-emoji">👁️</span>
                     <span class="visibility-emoji hidden-emoji">🙈</span>
-                    <div class="visibility-slider" :class="{ 'is-visible': recipient.public !== false }"></div>
+                    <div class="visibility-slider" :class="{ 'is-visible': recipient.public === true }"></div>
                   </button>
 
                   <button
@@ -371,12 +371,12 @@
                   <button 
                     @click.stop="() => toggleRecipientVisibility(index)"
                     class="visibility-toggle-btn"
-                    :class="{ 'visible': recipient.public !== false, 'invisible': recipient.public === false }"
-                    :title="recipient.public !== false ? 'Visible (CC)' : 'Hidden (BCC)'"
+                    :class="{ 'visible': recipient.public === true, 'invisible': recipient.public !== true }"
+                    :title="recipient.public === true ? 'Visible (CC)' : 'Hidden (BCC)'"
                   >
                     <span class="visibility-emoji visible-emoji">👁️</span>
                     <span class="visibility-emoji hidden-emoji">🙈</span>
-                    <div class="visibility-slider" :class="{ 'is-visible': recipient.public !== false }"></div>
+                    <div class="visibility-slider" :class="{ 'is-visible': recipient.public === true }"></div>
                   </button>
                   <button
                     v-if="allowNotify"
@@ -638,8 +638,8 @@ const deduplicateRecipients = (recipientEdges, currentUserUid) => {
       : null;
     
     // Reconcile visibility: determine what symbols to show
-    const visibleEdges = edges.filter(e => (e.public ?? e.visible) === true || (e.public ?? e.visible) === null);
-    const hiddenEdges = edges.filter(e => (e.public ?? e.visible) === false);
+    const visibleEdges = edges.filter(e => (e.public ?? e.visible) === true);
+    const hiddenEdges = edges.filter(e => (e.public ?? e.visible) !== true);
     
     // Check if current user can see hidden edges (they added them or they are the recipient)
     const canSeeHidden = currentUserUid && (
@@ -723,7 +723,7 @@ function commitToggleVisibility(index) {
   if (usesDraftRecipients.value) {
     const recipient = (props.draftRecipients || [])[index];
     if (!recipient) return;
-    patchDraft(index, { public: recipient.public !== false ? false : true });
+    patchDraft(index, { public: recipient.public === true ? false : true });
     return;
   }
   store.dispatch('navigation/toggleRecipientVisibility', index);
@@ -1198,8 +1198,8 @@ const selectSearchResult = (user) => {
       is_bot: !!(user.is_bot ?? user.isBot),
       ...testerFlags(user),
       available_versions: user.available_versions ?? user.availableVersions ?? null,
-      public: true, // Default to public (CC)
-      visible: true
+      public: false, // Default to private (BCC)
+      visible: false
     };
     
     console.log('[RecipientsModal] Adding recipient to store:', recipientToAdd);

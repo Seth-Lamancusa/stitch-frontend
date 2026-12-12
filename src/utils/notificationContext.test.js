@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { annotationContextLine, annotationThreadIds, notificationLine } from './notificationContext.js'
+import { annotationContextFromScreen, annotationContextLine, annotationThreadIds, notificationLine } from './notificationContext.js'
 
 function world(records, openIds = []) {
   const messages = Object.fromEntries(records.map((message) => [message.id, message]))
@@ -173,6 +173,39 @@ test('a new annotation names the host until its parts exist', () => {
   ])
   assert.deepEqual(annotationContextLine('host', 2, deps).map((entry) => entry.id), ['p', 'host'])
   assert.deepEqual(annotationContextLine('host', null, deps).map((entry) => entry.id), ['p', 'host'])
+})
+
+test('screen rows before the host keep the part expansion', () => {
+  const deps = world([
+    { id: 'p', parent_id: null },
+    { id: 'extra', parent_id: null },
+    {
+      id: 'host',
+      parent_id: 'p',
+      part_ids: ['part-0', 'part-1'],
+      annotations: [],
+    },
+  ])
+  assert.deepEqual(
+    annotationContextFromScreen('host', 1, ['extra', 'p', 'host', 'later'], deps).map((entry) => entry.id),
+    ['extra', 'p', 'part-0', 'part-1'],
+  )
+})
+
+test('an annotation stores the rows on screen ahead of the host', () => {
+  const deps = world([
+    { id: 'a', parent_id: null },
+    { id: 'b', parent_id: null },
+    { id: 'ann', parent_id: null, annotation_id: 'ann' },
+  ])
+  assert.deepEqual(
+    annotationContextFromScreen('ann', null, ['a', 'b', 'ann', 'later'], deps).map((entry) => entry.id),
+    ['a', 'b', 'ann'],
+  )
+  assert.deepEqual(
+    annotationContextFromScreen('ann', null, ['other'], deps).map((entry) => entry.id),
+    ['ann'],
+  )
 })
 
 test('nested annotations name the outer host until its parts are minted', () => {

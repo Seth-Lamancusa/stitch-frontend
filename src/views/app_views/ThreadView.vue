@@ -2088,6 +2088,9 @@ onBeforeUnmount(() => {
     heightObserver = null;
   }
   store.commit('messages/SET_THREAD_VIEW_MODE', false);
+  // Context is a session inside this view. The next entry follows the
+  // clicked message the same way every other open does.
+  store.commit('messages/CLEAR_CONTEXT_VIEW');
   if (unsubscribeMessages) {
     unsubscribeMessages();
     unsubscribeMessages = null;

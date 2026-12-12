@@ -101,7 +101,6 @@
       :is-public="hostIsPublic"
       :is-add-mode="false"
       :draft-recipients="recipients"
-      :allow-notify="false"
       @update:draft-recipients="setRecipients"
       @close="showRecipients = false"
     />
@@ -149,7 +148,7 @@ const error = ref('')
 const partComposerRef = ref(null)
 const wholeComposerRef = ref(null)
 
-const hostIsPublic = computed(() => props.message?.public !== false && props.message?.public !== 0)
+const hostIsPublic = computed(() => props.message?.public === true || props.message?.public === 1)
 
 const parts = computed(() => (props.renderParts ? displayParts(props.message) : null))
 const showParts = computed(() => Array.isArray(parts.value) && parts.value.length > 0)
@@ -204,7 +203,7 @@ function audienceFromHost(message, user) {
   const raw = Array.isArray(message?.recipients) ? message.recipients : []
   for (const recipient of raw) {
     const flag = recipient.public ?? recipient.is_public
-    add(recipient, flag == null ? true : !!flag, false)
+    add(recipient, flag == null ? false : !!flag, false)
   }
   return list
 }

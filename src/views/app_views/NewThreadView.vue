@@ -441,7 +441,7 @@ function selectRecipient(user) {
     uid: user.uid,
     display_name: user.display_name,
     user_tag: user.user_tag,
-    public: true,
+    public: false,
     notify: true,
     is_bot: !!(user.is_bot ?? user.isBot),
     ...testerFlags(user),
@@ -499,7 +499,7 @@ function toggleSpeedDialUser(user) {
       uid: user.uid,
       display_name: user.display_name,
       user_tag: user.user_tag,
-      public: true,
+      public: false,
       notify: true,
       is_bot: !!(user.is_bot ?? user.isBot),
       ...testerFlags(user),
@@ -620,7 +620,7 @@ onMounted(async () => {
   // Reset visibility settings for new threads
   console.log(`[NewThreadView] Resetting visibility settings for new thread`);
   
-  // Set default visibility to public and clear recipients in one call
+  // Set default visibility to private and clear recipients in one call
   store.dispatch('navigation/setVisibilitySettings', {
     isPublic: false,
     recipients: []
