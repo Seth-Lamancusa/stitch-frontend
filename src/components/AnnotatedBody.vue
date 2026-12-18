@@ -13,7 +13,11 @@
           @mouseleave="leavePart(index)"
           @click="onPartClick(index)"
         >
-          <formatted-content :content="partText(part)" :options="options" />
+          <AnnotationFunction
+            v-if="functionPartMessage(part)"
+            :message="functionPartMessage(part)"
+          />
+          <formatted-content v-else :content="partText(part)" :options="options" />
           <div
             v-if="canAnnotate && depth < maxDepth"
             class="part-hover-toolbar"
@@ -111,12 +115,14 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { useStore } from 'vuex'
 import FormattedContent from './FormattedContent/index.vue'
+import AnnotationFunction from './AnnotationFunction.vue'
 import AnnotationRow from './AnnotationRow.vue'
 import RecipientsModal from './modals/RecipientsModal.vue'
 import { testerFlags } from '../utils/messageCompat.js'
 import {
   annotationRefs,
   displayParts,
+  functionPartMessage,
   orderAnnotationRefs,
   partText,
   refsForPart,

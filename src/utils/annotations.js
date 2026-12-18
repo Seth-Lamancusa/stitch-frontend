@@ -115,6 +115,21 @@ export function displayParts(message) {
   return message.parts
 }
 
+// A part that is only a function call or result. Text on the same part wins,
+// so a sentence that mentions a call stays a sentence.
+export function functionPartMessage(part) {
+  const representations = Array.isArray(part?.representations) ? part.representations : []
+  const hasText = representations.some((item) => (
+    item && item.type === 'text' && typeof item.content === 'string' && item.content.trim() !== ''
+  ))
+  if (hasText) return null
+  const call = representations.find((item) => item?.type === 'function_invocation')
+  if (call) return { type: 'function_invocation', content: call.content || {} }
+  const response = representations.find((item) => item?.type === 'function_response')
+  if (response) return { type: 'function_response', content: response.content || {} }
+  return null
+}
+
 export function partText(part) {
   const representations = Array.isArray(part?.representations) ? part.representations : []
   const texts = representations

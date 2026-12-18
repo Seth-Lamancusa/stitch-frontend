@@ -2,12 +2,12 @@
   <div v-if="isVisible" class="modal-overlay" @click.stop.self="closeModal">
     <div class="system-context-modal" @click.stop>
       <div class="modal-header">
-        <h3>System context</h3>
+        <h3>{{ title }}</h3>
         <button class="close-button" @click.stop="closeModal" :disabled="saving">×</button>
       </div>
 
       <div class="modal-content">
-        <p class="modal-description">Choose the single message that is this bot's system context.</p>
+        <p class="modal-description">{{ description }}</p>
         <div v-if="error" class="error-message">{{ error }}</div>
         <div class="history-list-container">
           <MessageList
@@ -30,7 +30,12 @@ import MessageList from '../MessageList.vue';
 const props = defineProps({
   isVisible: { type: Boolean, default: false },
   saving: { type: Boolean, default: false },
-  error: { type: String, default: '' }
+  error: { type: String, default: '' },
+  title: { type: String, default: 'System context' },
+  description: {
+    type: String,
+    default: "Choose the single message that is this bot's system context."
+  }
 });
 
 const emit = defineEmits(['close', 'select']);

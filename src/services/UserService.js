@@ -352,5 +352,74 @@ export default {
       }
     },
 
+    /**
+     * Fetch the authenticated user's standing context.
+     */
+    async getUserContext({ expandChains = false } = {}) {
+      const response = await apiClient.get('/users/me/context', {
+        params: { expand_chains: expandChains },
+      });
+      return response.data;
+    },
+
+    /**
+     * Add a visible message to the authenticated user's context set.
+     */
+    async addUserContext(messageId, { includeChain = false, index = null, expandChains = false } = {}) {
+      const body = { message_id: messageId, include_chain: includeChain };
+      if (index !== null && index !== undefined) body.index = index;
+      const response = await apiClient.post('/users/me/context', body, {
+        params: { expand_chains: expandChains },
+      });
+      return response.data;
+    },
+
+    /**
+     * Toggle include_chain on an existing user context item.
+     */
+    async updateUserContextItem(messageId, { includeChain, expandChains = false }) {
+      const response = await apiClient.patch(
+        `/users/me/context/${encodeURIComponent(messageId)}`,
+        { include_chain: !!includeChain },
+        { params: { expand_chains: expandChains } },
+      );
+      return response.data;
+    },
+
+    /**
+     * Replace the authenticated user's full ordered context set.
+     */
+    async setUserContext(items, { expandChains = false } = {}) {
+      const response = await apiClient.put(
+        '/users/me/context',
+        { items },
+        { params: { expand_chains: expandChains } },
+      );
+      return response.data;
+    },
+
+    /**
+     * Reorder existing messages in the authenticated user's context set.
+     */
+    async reorderUserContext(messageIds, { expandChains = false } = {}) {
+      const response = await apiClient.patch(
+        '/users/me/context/reorder',
+        { message_ids: messageIds },
+        { params: { expand_chains: expandChains } },
+      );
+      return response.data;
+    },
+
+    /**
+     * Remove a message from the authenticated user's context set.
+     */
+    async removeUserContext(messageId, { expandChains = false } = {}) {
+      const response = await apiClient.delete(
+        `/users/me/context/${encodeURIComponent(messageId)}`,
+        { params: { expand_chains: expandChains } },
+      );
+      return response.data;
+    },
+
     // Public SPA must not expose admin deleteUser
 }; 

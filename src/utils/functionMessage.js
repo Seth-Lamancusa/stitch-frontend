@@ -15,8 +15,11 @@ export function functionCallName(content) {
 }
 
 export function functionResponseName(message, parent) {
-  if (parent?.type !== 'function_invocation') return '';
-  return functionCallName(parent.content);
+  if (parent?.type === 'function_invocation') {
+    const name = functionCallName(parent.content);
+    if (name) return name;
+  }
+  return functionCallName(message?.content);
 }
 
 export function functionKind(message) {

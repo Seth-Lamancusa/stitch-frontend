@@ -86,7 +86,19 @@
         </span>
       </div>
       <div class="annotation-text">
+        <template v-if="isFunctionMessage(annotation)">
+          <AnnotationFunction :message="annotation" />
+          <AnnotatedBody
+            :message="annotation"
+            :render-parts="false"
+            :options="options"
+            :can-annotate="canAnnotate"
+            :pin-controls="pinControls"
+            :depth="depth + 1"
+          />
+        </template>
         <AnnotatedBody
+          v-else
           :message="annotation"
           :options="options"
           :can-annotate="canAnnotate"
@@ -94,40 +106,101 @@
           :depth="depth + 1"
         />
       </div>
+      <template v-for="block in replyBlocks" :key="blockKey(block)">
       <div
-        v-for="reply in replyChain"
-        :key="reply.id"
+        v-if="block.kind === 'function-group'"
+        class="annotation-reply annotation-fn-run"
+      >
+        <button
+          type="button"
+          class="annotation-fn-run-toggle"
+          :aria-expanded="groupOpen(block) ? 'true' : 'false'"
+          @click.stop="toggleGroup(block)"
+        >
+          <svg class="chevron" :class="{ 'is-open': groupOpen(block) }" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M6 3.5 L11 8 L6 12.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          <span>{{ block.label }}</span>
+        </button>
+        <div v-if="groupOpen(block)" class="annotation-fn-run-items">
+          <div v-for="reply in block.messages" :key="reply.id">
+          <AnnotationFunction
+            :message="reply"
+            show-author
+          >
+            <template #actions>
+              <button
+                v-if="canInteract"
+                type="button"
+                class="annotation-recipients"
+                :title="recipientsLabel(reply)"
+                :aria-label="recipientsLabel(reply)"
+                @click.stop="openRecipients(reply)"
+              >
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                  <circle cx="5.5" cy="5" r="2" fill="currentColor"/>
+                  <circle cx="11" cy="5.6" r="1.5" fill="currentColor"/>
+                  <path fill="currentColor" d="M1.4 12.6c.35-2.15 2.15-3.4 4.1-3.4s3.75 1.25 4.1 3.4H1.4zm7.3-1.15c.35-.2.85-.35 1.45-.35 1.45 0 2.7.85 3.15 2.5h-3.4c-.2-.85-.7-1.55-1.2-2.15z"/>
+                </svg>
+                <span v-if="recipientCount(reply) != null">{{ recipientCount(reply) }}</span>
+              </button>
+              <button
+                type="button"
+                class="annotation-open-thread"
+                title="Open in thread"
+                aria-label="Open in thread"
+                @click.stop="openInThread(reply)"
+              >
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                  <path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M3 8h9.5M8.5 4.25 12.75 8 8.5 11.75" />
+                </svg>
+              </button>
+            </template>
+          </AnnotationFunction>
+          <AnnotatedBody
+            :message="reply"
+            :render-parts="false"
+            :options="options"
+            :can-annotate="canAnnotate"
+            :pin-controls="pinControls"
+            :depth="depth + 1"
+          />
+          </div>
+        </div>
+      </div>
+      <div
+        v-else
         class="annotation-reply"
       >
         <div class="annotation-author">
           <UserDisplay
-            :user="authorView(reply).user"
-            :display-name="authorView(reply).displayName"
-            :user-tag="authorView(reply).userTag"
-            :show-tag="authorView(reply).showTag"
-            :is-current-user="authorView(reply).isCurrentUser"
-            :is-bot="authorView(reply).isBot"
-            :is-imported="authorView(reply).imported"
+            :user="authorView(block.message).user"
+            :display-name="authorView(block.message).displayName"
+            :user-tag="authorView(block.message).userTag"
+            :show-tag="authorView(block.message).showTag"
+            :is-current-user="authorView(block.message).isCurrentUser"
+            :is-bot="authorView(block.message).isBot"
+            :is-imported="authorView(block.message).imported"
             name-class="annotation-author-name"
             tag-class="annotation-author-tag"
             variant="message"
-            :title="authorView(reply).title"
+            :title="authorView(block.message).title"
           />
           <span
-            v-if="authorView(reply).imported"
+            v-if="authorView(block.message).imported"
             class="imported-badge"
-            :title="authorView(reply).badgeTitle"
+            :title="authorView(block.message).badgeTitle"
           >
             via <UserDisplay
-              :display-name="authorView(reply).importerTag"
-              :user-tag="authorView(reply).importerTag"
+              :display-name="authorView(block.message).importerTag"
+              :user-tag="authorView(block.message).importerTag"
               :show-tag="false"
               variant="badge"
               size="xs"
             />
             <a
-              v-if="authorView(reply).sourceUrl"
-              :href="authorView(reply).sourceUrl"
+              v-if="authorView(block.message).sourceUrl"
+              :href="authorView(block.message).sourceUrl"
               target="_blank"
               rel="noopener noreferrer"
               class="import-source-link"
@@ -138,23 +211,23 @@
               v-if="canInteract"
               type="button"
               class="annotation-recipients"
-              :title="recipientsLabel(reply)"
-              :aria-label="recipientsLabel(reply)"
-              @click.stop="openRecipients(reply)"
+              :title="recipientsLabel(block.message)"
+              :aria-label="recipientsLabel(block.message)"
+              @click.stop="openRecipients(block.message)"
             >
               <svg viewBox="0 0 16 16" aria-hidden="true">
                 <circle cx="5.5" cy="5" r="2" fill="currentColor"/>
                 <circle cx="11" cy="5.6" r="1.5" fill="currentColor"/>
                 <path fill="currentColor" d="M1.4 12.6c.35-2.15 2.15-3.4 4.1-3.4s3.75 1.25 4.1 3.4H1.4zm7.3-1.15c.35-.2.85-.35 1.45-.35 1.45 0 2.7.85 3.15 2.5h-3.4c-.2-.85-.7-1.55-1.2-2.15z"/>
               </svg>
-              <span v-if="recipientCount(reply) != null">{{ recipientCount(reply) }}</span>
+              <span v-if="recipientCount(block.message) != null">{{ recipientCount(block.message) }}</span>
             </button>
             <button
               type="button"
               class="annotation-open-thread"
               title="Open in thread"
               aria-label="Open in thread"
-              @click.stop="openInThread(reply)"
+              @click.stop="openInThread(block.message)"
             >
             <svg viewBox="0 0 16 16" aria-hidden="true">
               <path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M3 8h9.5M8.5 4.25 12.75 8 8.5 11.75" />
@@ -163,18 +236,29 @@
           </span>
         </div>
         <div class="annotation-text">
+          <template v-if="isFunctionMessage(block.message)">
+            <AnnotationFunction :message="block.message" />
+            <AnnotatedBody
+              :message="block.message"
+              :render-parts="false"
+              :options="options"
+              :can-annotate="canAnnotate"
+              :pin-controls="pinControls"
+              :depth="depth + 1"
+            />
+          </template>
           <AnnotatedBody
-            v-if="replyHasParts(reply)"
-            :message="reply"
+            v-else-if="replyHasParts(block.message)"
+            :message="block.message"
             :options="options"
             :can-annotate="canAnnotate"
             :pin-controls="pinControls"
             :depth="depth + 1"
           />
           <template v-else>
-            <formatted-content :content="replyContent(reply)" :options="options" />
+            <formatted-content :content="replyContent(block.message)" :options="options" />
             <AnnotatedBody
-              :message="reply"
+              :message="block.message"
               :render-parts="false"
               :options="options"
               :can-annotate="canAnnotate"
@@ -184,6 +268,7 @@
           </template>
         </div>
       </div>
+      </template>
       <p v-if="loadingReplies" class="annotation-loading annotation-loading--block" aria-live="polite">Loading replies</p>
       <p v-if="typingCue" class="annotation-typing" aria-live="polite">{{ typingCue }}</p>
       </template>
@@ -220,10 +305,12 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useStore } from 'vuex'
 import AnnotatedBody from './AnnotatedBody.vue'
+import AnnotationFunction from './AnnotationFunction.vue'
 import FormattedContent from './FormattedContent/index.vue'
 import UserDisplay from './common/UserDisplay.vue'
 import { contentText, getAuthorDisplayName, getAuthorUserTag, isAuthorBot, isCurrentUserAuthor } from '../utils/messageCompat.js'
 import { continuationChain, continuationId, displayParts, previewLine } from '../utils/annotations.js'
+import { conversationSpineRows, functionLabel, isFunctionMessage } from '../utils/functionMessage.js'
 import { typingLabel } from '../utils/typingCues.js'
 import { dismissMobileKeyboard } from '../utils/mobileKeyboard.js'
 
@@ -246,11 +333,22 @@ const deleting = ref(false)
 const deleteError = ref('')
 const loadingReplies = ref(false)
 const loadingContent = ref(false)
+const openFunctionGroups = ref(new Set())
 
 const unavailable = computed(() => !!store.state.messages.unavailableAnnotationIds?.[props.annotationId])
 const annotation = computed(() => store.getters['messages/getMessage'](props.annotationId))
 const currentUser = computed(() => store.getters['auth/user'])
-const preview = computed(() => previewLine(annotation.value?.content))
+const preview = computed(() => {
+  const message = annotation.value
+  if (!message) return ''
+  if (isFunctionMessage(message)) {
+    const parent = message.parent_id
+      ? store.getters['messages/getMessage'](message.parent_id)
+      : null
+    return functionLabel(message, parent)
+  }
+  return previewLine(message.content)
+})
 
 function authorView(message) {
   const info = message?.import_info
@@ -298,6 +396,25 @@ const replyChain = computed(() => {
     CHAIN_LIMIT
   )
 })
+
+const replyBlocks = computed(() => conversationSpineRows(replyChain.value))
+
+function blockKey(block) {
+  if (block.kind === 'function-group') return `fn:${block.messages[0]?.id}`
+  return block.message?.id
+}
+
+function groupOpen(block) {
+  return openFunctionGroups.value.has(blockKey(block))
+}
+
+function toggleGroup(block) {
+  const key = blockKey(block)
+  const next = new Set(openFunctionGroups.value)
+  if (next.has(key)) next.delete(key)
+  else next.add(key)
+  openFunctionGroups.value = next
+}
 
 // Cues arrive on the socket keyed by the message being replied to. A reply to
 // this annotation, or to a reply already on this chain, is that message.
@@ -636,6 +753,32 @@ async function onDelete() {
 
 .annotation-reply {
   margin-top: 10px;
+}
+
+.annotation-fn-run-toggle {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--font-size-xs);
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+}
+
+.annotation-fn-run-items {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+  padding-left: 12px;
 }
 
 .annotation-loading {

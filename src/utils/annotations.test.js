@@ -5,6 +5,7 @@ import {
   continuationChain,
   continuationId,
   displayParts,
+  functionPartMessage,
   partText,
   previewLine,
   orderAnnotationRefs,
@@ -103,6 +104,21 @@ test('part text prefers text representations', () => {
   assert.equal(partText({
     representations: [{ type: 'file', content: { filename: 'notes.txt' } }]
   }), 'notes.txt')
+})
+
+test('a function part stays a function, and text on that part stays text', () => {
+  assert.deepEqual(functionPartMessage({
+    representations: [{ type: 'function_invocation', content: { name: 'lookup', parameters: [] } }]
+  }), { type: 'function_invocation', content: { name: 'lookup', parameters: [] } })
+  assert.equal(functionPartMessage({
+    representations: [
+      { type: 'text', content: 'See the call.' },
+      { type: 'function_invocation', content: { name: 'lookup', parameters: [] } }
+    ]
+  }), null)
+  assert.equal(functionPartMessage({
+    representations: [{ type: 'file', content: { filename: 'notes.txt' } }]
+  }), null)
 })
 
 test('preview collapses whitespace', () => {

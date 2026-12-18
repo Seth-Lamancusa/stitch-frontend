@@ -1037,6 +1037,35 @@ export default {
       commit('SET_CONTEXT_VIEW', { anchorId: messageId, ids: present });
       return { anchorId: messageId, windowIds: present };
     },
+
+    // Open an explicit ordered list of message ids as a bounded contextView walk
+    // (e.g. clicking a user context item or chain from UserContextModal).
+    async openBoundedWalk({ commit, state }, { ids = [], anchorId = null } = {}) {
+      const clean = (Array.isArray(ids) ? ids : []).filter(Boolean);
+      if (!clean.length) return null;
+
+      const stored = (id) => !!(state.messages[id] || state.messages[String(id)]);
+      const missing = clean.filter((id) => !stored(id));
+      if (missing.length) {
+        for (let start = 0; start < missing.length; start += 200) {
+          const chunk = missing.slice(start, start + 200);
+          try {
+            const loaded = await MessageService.getMessagesByIds(chunk);
+            if (loaded.length) commit('SET_MESSAGES', loaded);
+          } catch (error) {
+            console.error('[messages] bounded walk batch failed', { chunk, error });
+          }
+        }
+      }
+
+      const present = clean.filter((id) => stored(id));
+      if (!present.length) return null;
+      const targetAnchor = anchorId && present.some((id) => String(id) === String(anchorId))
+        ? anchorId
+        : present[0];
+      commit('SET_CONTEXT_VIEW', { anchorId: targetAnchor, ids: present });
+      return { anchorId: targetAnchor, windowIds: present };
+    },
     
     // REMOVED setBranchPath - no longer needed since in_branch_path flags are unused
     

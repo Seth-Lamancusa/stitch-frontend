@@ -5,6 +5,7 @@ import { useRouter } from 'vue-router';
 import { useAuthentication } from '@/composables/useAuthentication';
 import DevModal from '@/components/modals/DevModal.vue';
 import SystemContextModal from '@/components/modals/SystemContextModal.vue';
+import UserContextModal from '@/components/modals/UserContextModal.vue';
 import MessagePreview from '@/components/MessagePreview.vue';
 import UserDisplay from '../common/UserDisplay.vue';
 import { FONT_PRESET_LIST, resolveMessageFont } from '@/config/fonts.js';
@@ -132,6 +133,9 @@ const showConfirmPassword = ref(false);
 const showApiKeysModal = ref(false);
 
 const showSystemContextPicker = ref(false);
+const showUserContextModal = ref(false);
+const userContextCount = ref(null);
+const pendingContextWalk = ref(null);
 const systemContextSaving = ref(false);
 const systemContextError = ref('');
 const systemContextMessage = ref(null);
@@ -239,6 +243,10 @@ const onGlobalKeydown = (e) => {
     e.preventDefault();
     if (showSystemContextPicker.value) {
       if (!systemContextSaving.value) showSystemContextPicker.value = false;
+      return;
+    }
+    if (showUserContextModal.value) {
+      showUserContextModal.value = false;
       return;
     }
     closeModal();
@@ -1238,16 +1246,27 @@ const closeModal = () => {
 
 // Unsaved-changes confirmation state and handlers
 const showUnsavedConfirm = ref(false);
-const confirmClose = () => {
+const confirmClose = async () => {
   const nextId = pendingContextNavigation.value;
+  const nextWalk = pendingContextWalk.value;
   showUnsavedConfirm.value = false;
   pendingContextNavigation.value = null;
+  pendingContextWalk.value = null;
+  showUserContextModal.value = false;
+  if (nextWalk && Array.isArray(nextWalk.ids) && nextWalk.ids.length) {
+    const opened = await store.dispatch('messages/openBoundedWalk', nextWalk);
+    emit('close');
+    const targetId = opened?.anchorId || nextWalk.anchorId || nextWalk.ids[0];
+    if (targetId) router.push(`/messages/${targetId}`);
+    return;
+  }
   emit('close');
   if (nextId) router.push(`/messages/${nextId}`);
 };
 const cancelClose = () => {
   showUnsavedConfirm.value = false;
   pendingContextNavigation.value = null;
+  pendingContextWalk.value = null;
 };
 
 const loadSystemContextPreview = async (id) => {
@@ -1321,6 +1340,20 @@ const openSystemContextThread = (messageId) => {
   }
   emit('close');
   router.push(`/messages/${messageId}`);
+};
+
+const openUserContextWalk = async (walk) => {
+  if (!walk || !Array.isArray(walk.ids) || !walk.ids.length) return;
+  if (hasFormChanges.value) {
+    pendingContextWalk.value = walk;
+    showUnsavedConfirm.value = true;
+    return;
+  }
+  const opened = await store.dispatch('messages/openBoundedWalk', walk);
+  showUserContextModal.value = false;
+  emit('close');
+  const targetId = opened?.anchorId || walk.anchorId || walk.ids[0];
+  if (targetId) router.push(`/messages/${targetId}`);
 };
 
 // Convert to managed user state
@@ -1823,6 +1856,19 @@ const deleteAccount = async () => {
                 <input type="checkbox" v-model="isBot" />
                 <span class="notify-text">Mark this account as a bot</span>
               </label>
+            </div>
+            <div class="field">
+              <label>Context</label>
+              <div class="field-hint">Ordered messages associated with this profile.</div>
+              <div class="system-context-actions">
+                <button
+                  type="button"
+                  class="verify-btn"
+                  @click="showUserContextModal = true"
+                >
+                  {{ userContextCount === null ? 'Manage context' : `Manage context (${userContextCount})` }}
+                </button>
+              </div>
             </div>
           </section>
 
@@ -2333,6 +2379,12 @@ const deleteAccount = async () => {
         :error="systemContextError"
         @close="showSystemContextPicker = false"
         @select="saveSystemContext"
+      />
+      <UserContextModal
+        :isVisible="showUserContextModal"
+        @close="showUserContextModal = false"
+        @updated="(count) => (userContextCount = count)"
+        @navigate-walk="openUserContextWalk"
       />
     </div>
   </transition>
