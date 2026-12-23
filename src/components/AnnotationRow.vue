@@ -519,6 +519,20 @@ watch(() => {
     console.error('[annotation] reply chain load failed', error)
   })
 })
+
+// Mark the expanded annotation and its rendered continuation chain as read.
+watch(() => {
+  if (!open.value) return []
+  const ids = []
+  if (annotation.value?.id != null) ids.push(annotation.value.id)
+  for (const reply of replyChain.value) {
+    if (reply?.id != null) ids.push(reply.id)
+  }
+  return ids
+}, (ids) => {
+  if (ids.length === 0) return
+  store.dispatch('messages/batchMarkAsRead', ids)
+}, { immediate: true })
 const canInteract = computed(() => store.getters['auth/canInteract'])
 const canDelete = computed(() => store.getters['auth/canDeleteMessage'](annotation.value))
 

@@ -269,3 +269,36 @@ export function continuationChain(message, lookup, limit = 100) {
   }
   return chain
 }
+
+// All messages currently visible on screen for a thread: the visible branch
+// (spine) plus any open annotations attached to visible messages and their
+// rendered continuation chains (recursively for nested annotations).
+export function visibleOnScreenMessages(branchMessages, { getMessage, isOpen, limit = 100 } = {}) {
+  const result = []
+  const seen = new Set()
+  const lookup = typeof getMessage === 'function' ? getMessage : () => null
+  const openCheck = typeof isOpen === 'function' ? isOpen : () => false
+
+  const visit = (message) => {
+    if (!message || message.id == null) return
+    const key = String(message.id)
+    if (seen.has(key)) return
+    seen.add(key)
+    result.push(message)
+
+    for (const ref of annotationRefs(message)) {
+      if (!openCheck(ref.id)) continue
+      const annotation = lookup(ref.id)
+      if (!annotation) continue
+      visit(annotation)
+      for (const reply of continuationChain(annotation, lookup, limit)) {
+        visit(reply)
+      }
+    }
+  }
+
+  for (const message of branchMessages || []) {
+    visit(message)
+  }
+  return result
+}

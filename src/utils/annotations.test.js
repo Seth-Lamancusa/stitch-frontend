@@ -11,6 +11,7 @@ import {
   orderAnnotationRefs,
   refsForPart,
   splitParagraphs,
+  visibleOnScreenMessages,
   wholeMessageRefs,
   withoutAnnotation
 } from './annotations.js'
@@ -168,4 +169,50 @@ test('continuation chain walks reply to reply and stops on a cycle or a gap', ()
   const chain = continuationChain(messages.a, (id) => messages[id]).map((message) => message.id)
   assert.deepEqual(chain, ['b', 'c'])
   assert.deepEqual(continuationChain(messages.a, () => null), [])
+})
+
+test('visibleOnScreenMessages includes open annotations, their continuation chains, and nested open annotations', () => {
+  const messages = {
+    host1: {
+      id: 'host1',
+      annotations: [{ id: 'ann-open', part: 0 }, { id: 'ann-closed', part: 1 }]
+    },
+    host2: { id: 'host2' },
+    'ann-open': {
+      id: 'ann-open',
+      default_outgoing: 'r1',
+      child_ids: ['r1', 'r-off-path']
+    },
+    r1: {
+      id: 'r1',
+      child_ids: ['r2'],
+      annotations: [{ id: 'ann-nested' }]
+    },
+    r2: { id: 'r2' },
+    'r-off-path': { id: 'r-off-path' },
+    'ann-nested': { id: 'ann-nested', child_ids: ['nr1'] },
+    nr1: { id: 'nr1' },
+    'ann-closed': { id: 'ann-closed', child_ids: ['cr1'] },
+    cr1: { id: 'cr1' }
+  }
+  const open = new Set(['ann-open', 'ann-nested'])
+  const ids = visibleOnScreenMessages([messages.host1, messages.host2], {
+    getMessage: (id) => messages[id] || null,
+    isOpen: (id) => open.has(id)
+  }).map((m) => m.id)
+
+  assert.deepEqual(ids, ['host1', 'ann-open', 'r1', 'ann-nested', 'nr1', 'r2', 'host2'])
+})
+
+test('visibleOnScreenMessages handles missing annotations and cycles safely', () => {
+  const messages = {
+    host: { id: 'host', annotations: [{ id: 'missing' }, { id: 'ann' }] },
+    ann: { id: 'ann', annotations: [{ id: 'host' }], child_ids: ['ann'] }
+  }
+  const ids = visibleOnScreenMessages([messages.host], {
+    getMessage: (id) => messages[id] || null,
+    isOpen: () => true
+  }).map((m) => m.id)
+
+  assert.deepEqual(ids, ['host', 'ann'])
 })

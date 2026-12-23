@@ -5,7 +5,7 @@ import UserService from '../../services/UserService'
 import WebSocketService from '../../services/ws/WebSocketService'
 import GraphLayoutService from '../../services/GraphLayoutService.js'
 import { contentText, getAuthorDisplayName, getAuthorUid, getAuthorUserTag, testerFlags } from '../../utils/messageCompat.js'
-import { continuationId, withoutAnnotation } from '../../utils/annotations.js'
+import { continuationId, visibleOnScreenMessages, withoutAnnotation } from '../../utils/annotations.js'
 import { annotationContextFromScreen, annotationThreadIds, notificationLine } from '../../utils/notificationContext.js'
 import {
   activeContextWalk,
@@ -100,11 +100,11 @@ function openThreadAnchorId() {
   }
 }
 
-function isOnOpenVisibleBranch(getters, messageId) {
+function isVisibleOnScreen(getters, messageId) {
   const anchorId = openThreadAnchorId();
   if (!anchorId || messageId == null) return false;
-  const branch = getters.getFullVisibleBranch(anchorId);
-  return Array.isArray(branch) && branch.some(message => sameId(message && message.id, messageId));
+  const visible = getters.getVisibleOnScreen(anchorId);
+  return Array.isArray(visible) && visible.some(message => sameId(message && message.id, messageId));
 }
 
 function rememberOutgoingChild(state, parentId, childId) {
@@ -734,9 +734,10 @@ export default {
   
   actions: {
     // Shared ingest for websocket, sibling catch-up, and thread refresh.
-    // A recipient message that lands on the open thread's visible branch is
-    // marked read. Silence and refresh suppress the toast only; a message
-    // off that branch stays unread.
+    // A recipient message that lands visible on screen (the open thread's
+    // visible branch, or an open annotation and its reply chain on that branch)
+    // is marked read. Silence and refresh suppress the toast only; a message
+    // off screen stays unread.
     async ingestIncomingMessage({ commit, getters, dispatch, rootState, state }, {
       messageData,
       writeToStore = true,
@@ -800,11 +801,11 @@ export default {
             commit('UPDATE_MESSAGE_READ_STATUS', { messageId: messageData.id, isRead: false });
           }
 
-          const onVisibleBranch = isOnOpenVisibleBranch(getters, messageData.id);
+          const visibleOnScreen = isVisibleOnScreen(getters, messageData.id);
 
-          if (!functionMessage && autoMarkIfInBranch && onVisibleBranch) {
+          if (!functionMessage && autoMarkIfInBranch && visibleOnScreen) {
             dispatch('batchMarkAsRead', [messageData.id]);
-          } else if (!silent && notifyIfOffPath && !onVisibleBranch) {
+          } else if (!silent && notifyIfOffPath && !visibleOnScreen) {
             const authorName = getAuthorDisplayName(messageData) !== 'Unknown'
               ? getAuthorDisplayName(messageData)
               : (getAuthorUserTag(messageData) || 'Someone');
@@ -2200,6 +2201,7 @@ export default {
       const eligibleIds = messageIds.filter(id => {
         const message = state.messages[id];
         if (!message) { eligibilityReasons[id] = 'not_in_store'; return false; }
+        if (state.markingAsReadIds.includes(id)) { eligibilityReasons[id] = 'in_flight'; return false; }
 
         const unread = isMessageUnread(message, user);
         if (!unread) { eligibilityReasons[id] = 'already_read'; return false; }
@@ -2232,12 +2234,13 @@ export default {
       }
     },
 
-    // Helper action to mark visible branch messages as read
+    // Helper action to mark messages visible on screen (the branch spine plus
+    // any open annotations and their rendered reply chains) as read.
     async markVisibleBranchAsRead({ dispatch, getters }, messageId) {
       if (!messageId) return;
             
-      // Get visible branch messages
-      const visibleMessages = getters.getDisplayedBranch(messageId);
+      // Get messages visible on screen
+      const visibleMessages = getters.getVisibleOnScreen(messageId);
       if (!visibleMessages || visibleMessages.length === 0) {
         return;
       }
@@ -2562,7 +2565,14 @@ export default {
       return messages;
     },
 
-    // The line on screen. A context view supplies its walk. Otherwise the successor orbit.
+    // The visible branch (the thread spine rendered as MessageNode rows).
+    // A context view supplies its walk; otherwise this follows the successor orbit
+    // from getFullVisibleBranch.
+    //
+    // Note: "visible branch" intentionally means the main thread spine only — it
+    // does NOT include annotations or annotation replies, even when expanded.
+    // For the full set of messages currently visible on screen (e.g. auto-marking
+    // messages read or suppressing off-screen notifications), use getVisibleOnScreen.
     getDisplayedBranch: (state, getters) => (messageId) => {
       const ids = activeContextWalk(state.contextView);
       const branch = ids
@@ -2573,8 +2583,19 @@ export default {
       return clipDisplayedBranch(branch);
     },
 
+    // All messages currently visible on screen for the thread anchored at messageId:
+    // the visible branch (getDisplayedBranch) plus any open annotations attached to
+    // visible messages and their rendered continuation chains (recursively).
+    getVisibleOnScreen: (state, getters) => (messageId) => {
+      return visibleOnScreenMessages(getters.getDisplayedBranch(messageId), {
+        getMessage: (id) => state.messages[id] || state.messages[String(id)] || null,
+        isOpen: (id) => !!state.openAnnotationIds[id],
+      });
+    },
+
     // Modified getter - PURE GETTER with no state modifications
-    // Get the FULL visible branch - follows the path from root down to the leaf
+    // Get the FULL visible branch (thread spine only, root to leaf; excludes annotations —
+    // see getVisibleOnScreen for everything currently visible on screen).
     getFullVisibleBranch: (state, getters) => (messageId) => {
       const result = [];
       const startingMessage = state.messages[messageId];
