@@ -2535,8 +2535,8 @@ defineExpose({
    so open/close motion and keyboard tracking don't share one transform. */
 .reply-sheet-anchor {
   position: fixed;
-  left: 16px;
-  right: 16px;
+  left: 12.5%;
+  right: 12.5%;
   bottom: 0;
   z-index: 1000;
   pointer-events: none;
@@ -3487,8 +3487,8 @@ defineExpose({
 /* Desktop optimizations - keep mobile design but improve desktop UX */
 @media (min-width: 769px) {
   .reply-sheet-anchor {
-    left: 40px;
-    right: 40px;
+    left: 12.5%;
+    right: 12.5%;
   }
 
   .reply-sheet {

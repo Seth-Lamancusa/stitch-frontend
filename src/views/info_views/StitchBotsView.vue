@@ -196,18 +196,9 @@ const BOT_TAGS_IN_ORDER = [
   'veo',
 ];
 
-const BOT_LOGOS = {
-  gpt: '/bot-icons/chatgpt-logo.png',
-  chatgpt: '/bot-icons/chatgpt-logo.png',
-  claude: '/bot-icons/claude-logo.jpeg',
-  gemini: '/bot-icons/gemini-logo.webp',
-};
-
 function botLogo(bot) {
   const fromProfile = typeof bot?.icon === 'string' ? bot.icon.trim() : '';
-  if (fromProfile) return fromProfile;
-  const tag = String(bot?.user_tag || bot?.userTag || '').replace(/^@/, '').toLowerCase();
-  return BOT_LOGOS[tag] || null;
+  return fromProfile || null;
 }
 
 const LABEL_BY_MODALITY = {

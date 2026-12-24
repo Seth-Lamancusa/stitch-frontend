@@ -1,19 +1,27 @@
 # Stitch Frontend
 
-Vue.js frontend application for Stitch.
+Vue 3 web client for **Stitch** — multi-party AI chat and chatbot management.
 
-## Structure
+Provides the interactive interface for branching human + AI conversations, side-by-side model comparison, graph visualization, inline annotations, channels, standing user/bot context, and managed-bot administration.
 
-- `src/` - Application source code
-  - `components/` - Vue components
-  - `composables/` - Vue composables
-  - `services/` - API and service layer
-  - `store/` - Vuex store modules
-  - `views/` - Page views
-  - `utils/` - Utility functions
-  - `config/` - Configuration files
-- `_docs/` - Documentation
-- `public/` - Static assets
+## Stack
+
+- **Framework:** Vue 3 (Composition API) + Vue Router + Vuex 4
+- **Build:** Vite 6
+- **Rendering & Graph:** D3 (`d3-force`, `d3-hierarchy`, `d3-zoom`), `markdown-it`, KaTeX, Mermaid, `highlight.js`, `vue-virtual-scroller`
+- **Auth:** Cookie-based opaque sessions (`stitch_session`) with interactive manager → managed-bot switching (`stitch_mgr_session` return backup) and cookie-authenticated WebSockets
+
+## Project Structure
+
+- `src/views/app_views/` — Core app views (`ThreadView`, `GraphView`, `MessageListView`, `ChannelsView`, `SearchView`, `NewThreadView`, `ImportView`, admin views)
+- `src/views/info_views/` — Informational views
+- `src/components/` — Feature components and modals (reply box, inline annotations, thread header, profile/context/recipients/tree modals)
+- `src/store/` — Vuex modules (`auth`, `messages`, `navigation`, branch/context state)
+- `src/services/` — API clients (`MessageService`, `UserService`, `ImportService`, `AttachmentService`, etc.)
+- `src/composables/` — Reusable Vue composables
+- `src/utils/` — Formatting, annotation, function-message, and notification helpers
+- `src/config/` — Runtime configuration
+- `_docs/` — Frontend documentation
 
 ## Development
 
@@ -21,70 +29,20 @@ Vue.js frontend application for Stitch.
 # Install dependencies
 npm install
 
-# Start development server
+# Start local dev server
 npm run dev
 
 # Build for production
 npm run build
+
+# Preview production build
+npm run preview
 ```
 
-## Related Services
+Production deployments are built with Vite and served via Docker + nginx.
 
-- Backend API: See `../stitch-backend/README.md`
-- Bots Service: See `../stitch-bots/README.md`
+## Companion Repos
 
----
-
-## Internal: High Level
-
-### Architecture
-
-**TODO:** Document which functions are in which files, in which folders, and how they call each other. Define principles for organizing groups of related files into folders hierarchically, splitting code into reasonably-sized files, and the responsibilities of different modules within the codebase.
-
-**Current structure:**
-- `src/components/` - Vue components organized by feature/domain
-- `src/services/` - API clients and service layer
-- `src/store/` - Vuex store modules (auth, messages, navigation, etc.)
-- `src/views/` - Page-level components
-- `src/composables/` - Reusable composition functions
-- `src/utils/` - Utility functions
-
-**Key principles:**
-- Component-based architecture using Vue 3
-- Service layer abstracts API communication
-- State management via Vuex
-- Composition API for reusable logic
-
-### Testing
-
-**TODO:** Document how code is tested for correct functionality. Define test suite domain, methodology, and implementation including manual and automated testing environments.
-
-**Current state:**
-- Test framework: TBD
-- Unit tests: TBD
-- Integration tests: TBD
-- E2E tests: TBD
-- Manual testing: TBD
-
-### Observability
-
-**TODO:** Document how records of code execution are organized, preserved and referenced. Pertains to API, application, and cost monitoring.
-
-**Current state:**
-- Client-side logging: `src/services/logger.js`
-- Error tracking: TBD
-- Performance monitoring: TBD
-- User analytics: TBD
-- API monitoring: TBD
-
-### Version Control
-
-**TODO:** Document how changes to the codebase proceed from development environments to production. Includes guidelines for testing and documenting changes.
-
-**Current state:**
-- Development workflow: TBD
-- Testing requirements: TBD
-- Build process: Vite-based build system
-- Deployment process: Docker-based deployment with nginx
-- Change documentation: TBD
-
+- Backend API: [`../stitch-backend/README.md`](../stitch-backend/README.md)
+- Bots Service: [`../stitch-bots/README.md`](../stitch-bots/README.md)
+- Platform docs: [docs.stitch.fyi](https://docs.stitch.fyi)

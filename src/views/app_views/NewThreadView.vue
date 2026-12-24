@@ -53,7 +53,7 @@
         </div>
       </div>
 
-      <!-- Background: embedded recipients and channels -->
+      <!-- Background: embedded recipients -->
       <div v-if="user" class="new-thread-background">
         <div class="draft-panel">
           <section class="draft-section">
@@ -258,39 +258,6 @@
               </div>
             </div>
           </section>
-
-          <section class="draft-section">
-            <h3 class="draft-label">Channels</h3>
-            <div class="draft-channels">
-              <div class="draft-channel-row">
-                <ChannelDropdown
-                  :available-channels="availableChannels"
-                  :selected-channel-ids="replyChannelIds"
-                  :placeholder="isLoadingChannels ? 'Loading channels...' : 'Select a channel...'"
-                  :disabled="isLoadingChannels"
-                  @select="onChannelSelect"
-                />
-              </div>
-              <div class="draft-channel-list">
-                <div
-                  v-for="(ch, i) in selectedChannelsDisplay"
-                  :key="ch.id"
-                  class="draft-channel-card"
-                >
-                  <div class="draft-channel-info">
-                    <span class="draft-channel-name">📢 {{ ch.display_name || ch.id }}</span>
-                    <span v-if="ch.description || ch.member_count || ch.is_admin" class="draft-channel-meta">
-                      <span v-if="ch.description" class="draft-channel-description">{{ ch.description }}</span>
-                      <span v-if="ch.member_count">{{ ch.member_count }} members</span>
-                      <span v-if="ch.is_admin" class="draft-channel-admin">Admin</span>
-                    </span>
-                  </div>
-                  <button type="button" class="draft-channel-remove" aria-label="Remove channel" @click="removeChannel(i)">×</button>
-                </div>
-                <p v-if="!replyChannelIds.length" class="draft-empty">No channels selected</p>
-              </div>
-            </div>
-          </section>
         </div>
       </div>
 
@@ -336,8 +303,6 @@ import { useRouter, useRoute } from 'vue-router';
 import ReplyBox from '../../components/ReplyBox.vue';
 import GlobalNotifications from '../../components/GlobalNotifications.vue';
 import ProfileEditModal from '../../components/modals/ProfileEditModal.vue';
-import ChannelDropdown from '../../components/ChannelDropdown.vue';
-import ChannelsService from '../../services/ChannelsService.js';
 import { useAuthentication } from '../../composables/useAuthentication';
 import LoginButton from '@buttons/LoginButton.vue'
 import BotVersionPicker from '../../components/common/BotVersionPicker.vue';
@@ -386,9 +351,8 @@ const userTag = computed(() => {
 // Add computed property for current reply visibility
 const isPublic = computed(() => store.getters['navigation/replyIsPublic']);
 
-// Single source of truth with ReplyBox: recipients and channels from navigation store
+// Single source of truth with ReplyBox: recipients from navigation store
 const replyRecipients = computed(() => store.getters['navigation/replyRecipients'] || []);
-const replyChannelIds = computed(() => store.getters['navigation/replyChannelIds'] || []);
 
 // Recipients: search and add
 const newRecipient = ref('');
@@ -554,41 +518,6 @@ async function toggleSpeedDialTier(user) {
   }
 }
 
-// Channels: dropdown and list
-const availableChannels = ref([]);
-const isLoadingChannels = ref(false);
-
-const selectedChannelsDisplay = computed(() => {
-  const ids = replyChannelIds.value || [];
-  const byId = new Map(availableChannels.value.map((c) => [c.id, c]));
-  return ids.map((id) => byId.get(id) || { id, display_name: id }).filter(Boolean);
-});
-
-function onChannelSelect(channel) {
-  if (!channel?.id) return;
-  const ids = [...(replyChannelIds.value || [])];
-  if (ids.includes(channel.id)) return;
-  ids.push(channel.id);
-  store.commit('navigation/SET_REPLY_CHANNEL_IDS', ids);
-}
-
-function removeChannel(index) {
-  const ids = [...(replyChannelIds.value || [])];
-  ids.splice(index, 1);
-  store.commit('navigation/SET_REPLY_CHANNEL_IDS', ids);
-}
-
-async function loadChannels() {
-  isLoadingChannels.value = true;
-  try {
-    const list = await ChannelsService.getUserChannels();
-    availableChannels.value = Array.isArray(list) ? list : [];
-  } catch (e) {
-    availableChannels.value = [];
-  }
-  isLoadingChannels.value = false;
-}
-
 // Add computed property for previous route
 const previousRoute = computed(() => store.getters['navigation/previousRoute']);
 
@@ -633,9 +562,8 @@ onMounted(async () => {
     store.commit('navigation/SET_REPLY_CHANNEL_IDS', [globalId]);
   }
   
-  // Load channels and speed dial when logged in
+  // Load speed dial when logged in
   if (user.value) {
-    loadChannels();
     store.dispatch('speedDial/fetchSpeedDial');
   }
   // Focus the reply box on desktop. On mobile, leave the keyboard closed until the user taps the composer.
@@ -712,38 +640,50 @@ const openSettingsModal = () => {
   display: flex;
   flex-direction: column;
   height: 100vh;
+  height: 100dvh;
   position: relative;
   overflow: hidden;
 }
 
-/* Embedded recipients and channels, stacked as surface cards */
+/* Embedded recipients card, kept strictly above the fixed reply sheet */
 .new-thread-background {
   flex: 1;
   min-height: 0;
-  overflow: auto;
+  overflow: hidden;
   display: flex;
   justify-content: center;
+  align-items: stretch;
   /* Composer publishes its height (plus the keyboard) as --stitch-composer-cover.
-     Margin keeps this scrollport above the fixed reply sheet so the sheet
+     Margin keeps this area strictly above the fixed reply sheet so the sheet
      cannot cover the recipients panel. */
   margin-bottom: calc(var(--stitch-composer-cover, 240px) + 12px);
-  padding: var(--space-lg) var(--space-md);
+  padding: var(--space-md);
+  box-sizing: border-box;
 }
 
 .draft-panel {
   width: 100%;
-  max-width: 560px;
+  max-width: 720px;
+  height: 100%;
+  max-height: 100%;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: var(--space-md);
 }
 
 .draft-section {
+  flex: 1;
   background-color: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   padding: var(--space-md) var(--space-lg);
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
+  display: flex;
+  flex-direction: column;
+  max-height: 100%;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .draft-label {
@@ -751,13 +691,16 @@ const openSettingsModal = () => {
   font-size: var(--font-size-md);
   font-weight: 600;
   color: var(--color-text);
+  flex-shrink: 0;
 }
 
-.draft-recipients,
-.draft-channels {
+.draft-recipients {
   display: flex;
   flex-direction: column;
   gap: var(--space-sm);
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .draft-input-row {
@@ -948,15 +891,13 @@ const openSettingsModal = () => {
   opacity: 0.8;
 }
 
-.draft-recipient-cards,
-.draft-channel-list {
+.draft-recipient-cards {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
-.draft-recipient-card,
-.draft-channel-card {
+.draft-recipient-card {
   display: flex;
   align-items: center;
   gap: var(--space-xs);
@@ -966,13 +907,7 @@ const openSettingsModal = () => {
   border: 1px solid rgba(var(--color-primary-rgb), 0.35);
 }
 
-.draft-channel-card {
-  background-color: var(--color-surface-light);
-  border-color: var(--color-border);
-}
-
-.draft-recipient-card-main,
-.draft-channel-info {
+.draft-recipient-card-main {
   flex: 1;
   min-width: 0;
 }
@@ -984,8 +919,7 @@ const openSettingsModal = () => {
   min-width: 0;
 }
 
-.draft-recipient-card-name,
-.draft-channel-name {
+.draft-recipient-card-name {
   font-weight: 500;
   font-size: var(--font-size-sm);
   color: var(--color-text);
@@ -1003,35 +937,7 @@ const openSettingsModal = () => {
   flex-shrink: 0;
 }
 
-.draft-channel-info {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.draft-channel-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  font-size: var(--font-size-xs);
-  color: var(--color-text-secondary);
-}
-
-.draft-channel-description {
-  opacity: 0.85;
-}
-
-.draft-channel-admin {
-  background: var(--color-primary);
-  color: var(--color-text-inverse);
-  padding: 1px 6px;
-  border-radius: var(--radius-sm);
-  font-size: 10px;
-  font-weight: 600;
-}
-
-.draft-recipient-remove,
-.draft-channel-remove {
+.draft-recipient-remove {
   flex-shrink: 0;
   width: 28px;
   height: 28px;
@@ -1046,12 +952,7 @@ const openSettingsModal = () => {
   cursor: pointer;
 }
 
-.draft-channel-remove {
-  color: var(--color-text-secondary);
-}
-
-.draft-recipient-remove:hover,
-.draft-channel-remove:hover {
+.draft-recipient-remove:hover {
   background-color: rgba(196, 71, 71, 0.12);
   color: var(--color-error);
 }
@@ -1072,8 +973,8 @@ const openSettingsModal = () => {
 
 .draft-speed-dial-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-  column-gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  column-gap: 10px;
   row-gap: 6px;
 }
 
@@ -1083,7 +984,7 @@ const openSettingsModal = () => {
   justify-content: space-between;
   gap: 8px;
   min-width: 0;
-  padding: 4px 16px;
+  padding: 12px 10px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
   background: var(--color-surface-light);
@@ -1159,9 +1060,9 @@ const openSettingsModal = () => {
 
 .draft-speed-dial-controls {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
   flex-shrink: 0;
 }
 
@@ -1276,15 +1177,9 @@ const openSettingsModal = () => {
   transform: rotate(180deg);
 }
 
-.draft-channel-row :deep(.channel-dropdown) {
-  width: 100%;
-}
-
 @media (max-width: 640px) {
   .new-thread-background {
-    /* On mobile, the replybox is always visible in new thread view.
-       Increase bottom padding to prevent recipients from being obscured. */
-    padding-bottom: calc(var(--stitch-composer-cover, 320px) + 32px);
+    padding: var(--space-sm);
   }
 
   .draft-section {
@@ -1440,9 +1335,7 @@ const openSettingsModal = () => {
 /* Responsive styles */
 @media (max-width: 768px) {
   .new-thread-background {
-    /* On mobile/tablet, the replybox is always visible in new thread view.
-       Increase bottom padding to prevent recipients from being obscured. */
-    padding-bottom: calc(var(--stitch-composer-cover, 300px) + 24px);
+    padding: var(--space-sm);
   }
 
   .messages-container {
