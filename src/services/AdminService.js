@@ -31,9 +31,9 @@ export function getAdmissionList(listName, page = {}) {
 }
 
 /**
- * Open the gate for one address on the list the admin is viewing.
- * Platform lists open registration. API lists grant API access. API beta also
- * marks the address as an API tester.
+ * Open the gate for one address on a beta list (`platform_beta` or `api_beta`).
+ * Platform beta opens registration, marks as a platform tester, and emails a register link.
+ * API beta grants API access (which also opens registration) and marks as an API tester.
  * @param {string} listName
  * @param {string} email
  * @returns {Promise<{ email: string, label: string|null, requested_at: string|null, note: string|null, registration_open: boolean, api_allowed: boolean }>}

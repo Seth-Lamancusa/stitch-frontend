@@ -9,8 +9,8 @@
         <h1 class="page-title">Join lists</h1>
         <p class="page-description">
           Who is on each list, the note they left, whether they can register, and whether they have API access.
-          Admit opens registration on a platform list. On Platform beta it also marks them as a tester and emails a register link.
-          On an API list it grants API access, and on API beta it also marks them as a tester.
+          Admit is available on beta lists only: on Platform beta it opens registration, marks them as a tester, and emails a register link;
+          on API beta it grants API access and marks them as a tester.
         </p>
       </div>
 
@@ -55,7 +55,7 @@
               <th scope="col">Note</th>
               <th scope="col">Can register</th>
               <th scope="col">API access</th>
-              <th scope="col"><span class="sr-only">Admit</span></th>
+              <th v-if="isBetaList" scope="col"><span class="sr-only">Admit</span></th>
             </tr>
           </thead>
           <tbody>
@@ -66,7 +66,7 @@
               <td class="note-cell">{{ row.note || '—' }}</td>
               <td>{{ row.registration_open ? 'Yes' : 'No' }}</td>
               <td>{{ row.api_allowed ? 'Yes' : 'No' }}</td>
-              <td class="action-cell">
+              <td v-if="isBetaList" class="action-cell">
                 <button
                   v-if="!gateOpen(row)"
                   type="button"
@@ -122,6 +122,7 @@ const admitting = ref('');
 const actionError = ref(null);
 
 const current = computed(() => lists.find((item) => item.id === selected.value) || lists[0]);
+const isBetaList = computed(() => current.value.id.endsWith('_beta'));
 const admitLabel = computed(() => (current.value.id.startsWith('api_') ? 'Admit to API' : 'Admit to platform'));
 const rangeStart = computed(() => (rows.value.length ? page.value * pageSize + 1 : 0));
 const rangeEnd = computed(() => page.value * pageSize + rows.value.length);
@@ -156,6 +157,7 @@ function go(next) {
 
 async function admit(row) {
   const listName = selected.value;
+  if (!listName.endsWith('_beta')) return;
   const email = row.email;
   actionError.value = null;
   admitting.value = email;

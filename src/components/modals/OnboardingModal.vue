@@ -71,7 +71,6 @@
               :selected="false"
               :in-list-view="false"
               reveal-toolbar
-              :reveal-menu="currentPhase.id === 'menu'"
             />
           </div>
 
@@ -208,39 +207,27 @@ const introThreadRoute = `/messages/${INTRO_THREAD_MESSAGE_ID}`;
 const phases = [
   {
     id: 'recipients',
-    title: 'Recipients & Read Status',
+    title: 'Recipients',
     description:
-      'Use the Recipients badge to view or add people and bots (with CC/BCC controls), and click the envelope icon to toggle read or unread.'
+      'Use the Recipients badge to view or add people and bots.'
   },
   {
-    id: 'metadata',
-    title: 'Tags, Channels, Visibility & Subject',
+    id: 'publicity',
+    title: 'Publicity',
     description:
-      'Add #tags or publish to channels, click the globe to toggle public/private visibility, add a subject line, or delete your message.'
-  },
-  {
-    id: 'controls',
-    title: 'Default Mark & Select',
-    description:
-      'The star marks the default outgoing branch. Check the box to select multiple nodes to copy.'
+      'Click the globe icon to toggle whether this message is public or private.'
   },
   {
     id: 'actions',
     title: 'Reply, Prompt & Save',
     description:
-      'Reply branches the conversation from this node, Prompt invokes an AI bot with branch context, and Save bookmarks the message.'
-  },
-  {
-    id: 'menu',
-    title: 'Subcontextual Menu (⋯)',
-    description:
-      'Opens extra node tools: Copy text, Copy link, Refresh replies, 🪡 Stitch (connect messages across threads), Center view, Order replies, Set default outgoing, Set default incoming, and Similar search.'
+      'Reply to this message, Prompt an AI bot to respond, or Save to bookmark this message.'
   },
   {
     id: 'navigation',
     title: 'Sibling Replies',
     description:
-      'Use the left and right rails to move between sibling replies on this branch.'
+      'Use the left and right rails to navigate between nested threads.'
   }
 ];
 
@@ -365,24 +352,14 @@ const onNodeStageClick = (e) => {
   e.stopPropagation();
   e.preventDefault();
 
-  if (el.closest('.recipients-toggle') || el.closest('.envelope-icon-button')) {
+  if (el.closest('.recipients-toggle')) {
     selectPhaseById('recipients');
+  } else if (el.closest('.globe-emoji')) {
+    selectPhaseById('publicity');
   } else if (
-    el.closest('.tags-toggle') ||
-    el.closest('.channels-toggle') ||
-    el.closest('.globe-emoji') ||
-    el.closest('.delete-icon-button') ||
-    el.closest('.add-subject-button')
+    el.closest('.compact-hover-toolbar .compact-action-button:not(.more-button)') ||
+    el.closest('.message-actions')
   ) {
-    selectPhaseById('metadata');
-  } else if (
-    el.closest('.default-outgoing-mark') ||
-    el.closest('.selection-checkbox')
-  ) {
-    selectPhaseById('controls');
-  } else if (el.closest('.more-button') || el.closest('.more-menu')) {
-    selectPhaseById('menu');
-  } else if (el.closest('.compact-hover-toolbar') || el.closest('.message-actions')) {
     selectPhaseById('actions');
   } else if (el.closest('.reply-count') || el.closest('.compact-reply-count')) {
     selectPhaseById('navigation');
@@ -826,53 +803,28 @@ onBeforeUnmount(() => {
   color: var(--color-text);
 }
 
-/* Phase 1: Recipients & Read */
-.real-node-stage.phase-recipients :deep(.recipients-toggle),
-.real-node-stage.phase-recipients :deep(.envelope-icon-button) {
+/* Phase 1: Recipients */
+.real-node-stage.phase-recipients :deep(.recipients-toggle) {
   opacity: 1;
   box-shadow: 0 0 0 2px var(--primary-color, #8fbf9f), 0 0 16px rgba(143, 191, 159, 0.35);
   border-radius: 8px;
 }
 
-/* Phase 2: Tags, Channels, Visibility & Subject */
-.real-node-stage.phase-metadata :deep(.tags-toggle),
-.real-node-stage.phase-metadata :deep(.channels-toggle),
-.real-node-stage.phase-metadata :deep(.globe-emoji),
-.real-node-stage.phase-metadata :deep(.delete-icon-button),
-.real-node-stage.phase-metadata :deep(.add-subject-button) {
+/* Phase 2: Publicity */
+.real-node-stage.phase-publicity :deep(.globe-emoji) {
   opacity: 1;
   box-shadow: 0 0 0 2px var(--primary-color, #8fbf9f), 0 0 16px rgba(143, 191, 159, 0.35);
   border-radius: 8px;
 }
 
-/* Phase 3: Select & Default Mark */
-.real-node-stage.phase-controls :deep(.default-outgoing-mark),
-.real-node-stage.phase-controls :deep(.selection-checkbox) {
-  opacity: 1;
-  box-shadow: 0 0 0 2px var(--primary-color, #8fbf9f), 0 0 16px rgba(143, 191, 159, 0.35);
-  border-radius: 6px;
-}
-
-/* Phase 4: Reply, Prompt & Save */
+/* Phase 3: Reply, Prompt & Save */
 .real-node-stage.phase-actions :deep(.compact-hover-toolbar .compact-action-button:not(.more-button)) {
   opacity: 1;
   box-shadow: 0 0 0 2px var(--primary-color, #8fbf9f), 0 0 16px rgba(143, 191, 159, 0.35);
   border-radius: 6px;
 }
 
-/* Phase 5: Subcontextual Menu */
-.real-node-stage.phase-menu :deep(.compact-hover-toolbar .more-button),
-.real-node-stage.phase-menu :deep(.more-menu) {
-  opacity: 1;
-  box-shadow: 0 0 0 2px var(--primary-color, #8fbf9f), 0 0 20px rgba(143, 191, 159, 0.35);
-}
-
-.real-node-stage.phase-menu :deep(.more-menu .compact-action-button) {
-  opacity: 1;
-  box-shadow: none;
-}
-
-/* Phase 6: spotlight border on the rail that can be clicked. */
+/* Phase 4: spotlight border on the rail that can be clicked. */
 .real-node-stage.phase-navigation :deep(.sibling-navigator .nav-button:not(.disabled):not(:disabled)::before) {
   display: block;
   border: 2px solid var(--primary-color, #8fbf9f);
