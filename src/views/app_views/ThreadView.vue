@@ -23,13 +23,11 @@
         :is-copied="isCopied"
         :show-copy-thread-button="showCopyThreadButton"
         :is-thread-copied="isThreadCopied"
-        :show-save-default-button="showSaveDefaultButton"
         @back="backToList()"
         @openGraph="openGraphView"
         @openTreeOptions="openTreeOptionsModal"
         @copy="copySelectedMessages"
         @copyThread="copyThread"
-        @saveDefaultThread="openSaveDefaultModal"
         @exitSelection="exitSelectionMode"
         @logout="logout"
         @openProfile="openProfileModal"
@@ -230,14 +228,6 @@
     <!-- Global Notifications -->
     <GlobalNotifications />
 
-    <SaveDefaultThreadModal
-      :show="showSaveDefaultModal"
-      :saving="isSavingDefaultThread"
-      :error="saveDefaultError"
-      @cancel="closeSaveDefaultModal"
-      @confirm="saveDefaultThread"
-    />
-
     <!-- Delete Confirmation Modal -->
     <DeleteConfirmModal 
       :show="showDeleteConfirm"
@@ -306,7 +296,6 @@ import LinksModal from '../../components/modals/LinksModal.vue';
 import RecipientsModal from '../../components/modals/RecipientsModal.vue';
 import TreeOptionsModal from '../../components/modals/TreeOptionsModal.vue';
 import DeleteConfirmModal from '../../components/modals/DeleteConfirmModal.vue';
-import SaveDefaultThreadModal from '../../components/modals/SaveDefaultThreadModal.vue';
 import ProfileEditModal from '../../components/modals/ProfileEditModal.vue';
 import { useAuthentication } from '../../composables/useAuthentication';
 import ThreadHeader from '../../components/ThreadHeader.vue';
@@ -316,7 +305,6 @@ import { useCompactThread } from '../../composables/useCompactThread.js';
 import { dismissMobileKeyboard } from '../../utils/mobileKeyboard.js';
 import { contentText, getAuthorDisplayName, getAuthorUserTag } from '../../utils/messageCompat.js';
 import { activeContextWalk, branchRowKey, continuationIds, earlierParentIds, missingVisibleHop, resolvedBranchParent, uniqueIds, visibleOutgoingId } from '../../store/branchContext.js';
-import { defaultThreadWrites } from '../../utils/defaultThread.js';
 import { messageUrl } from '../../config/appConfig.js';
 import { dismissPersistentError, reportError } from '../../utils/userErrors.js';
 
@@ -641,14 +629,6 @@ const showLoadingState = computed(() => {
   const showCopyThreadButton = computed(() => {
     return !isSelectionMode.value && displayedMessages.value.length > 0;
   });
-
-  const showSaveDefaultButton = computed(() => {
-    return !isSelectionMode.value && canInteract.value && displayedMessages.value.length > 1;
-  });
-
-  const showSaveDefaultModal = ref(false);
-  const isSavingDefaultThread = ref(false);
-  const saveDefaultError = ref('');
 
 // Recipients modal computed properties
 const recipientsModalVisible = computed(() => store.getters['navigation/recipientsModalVisible']);
@@ -1536,112 +1516,6 @@ const exitSelectionMode = () => {
   } catch (error) {
     console.error('Error copying selected messages:', error);
   }
-  };
-
-  const openSaveDefaultModal = () => {
-    if (!showSaveDefaultButton.value || isSavingDefaultThread.value) return;
-    saveDefaultError.value = '';
-    showSaveDefaultModal.value = true;
-  };
-
-  const closeSaveDefaultModal = () => {
-    if (isSavingDefaultThread.value) return;
-    showSaveDefaultModal.value = false;
-    saveDefaultError.value = '';
-  };
-
-  const keepMessageLists = (updated, existing) => {
-    if (updated.parent_id === undefined) updated.parent_id = existing.parent_id;
-    if (!Array.isArray(updated.child_ids)) updated.child_ids = existing.child_ids || [];
-    if (!Array.isArray(updated.stitch_child_ids)) updated.stitch_child_ids = existing.stitch_child_ids || [];
-    if (!Array.isArray(updated.stitch_parent_ids)) updated.stitch_parent_ids = existing.stitch_parent_ids || [];
-    return updated;
-  };
-
-  const applyDefaultWrite = async (write) => {
-    const response = write.field === 'default_outgoing'
-      ? await MessageService.updateDefaultOutgoing(write.messageId, write.value)
-      : await MessageService.updateDefaultIncoming(write.messageId, write.value);
-    const updated = response?.data;
-    if (!updated?.id) throw new Error('No message returned');
-    const existing = store.getters['messages/getMessage'](write.messageId) || {};
-    store.commit('messages/SET_MESSAGE', keepMessageLists(updated, existing));
-  };
-
-  const saveDefaultThread = async (direction) => {
-    if (isSavingDefaultThread.value) return;
-    const messages = displayedMessages.value || [];
-    const { writes, skipped } = defaultThreadWrites(
-      messages,
-      direction,
-      (message) => store.getters['auth/canUpdateReplyOrder'](message)
-    );
-    saveDefaultError.value = '';
-
-    if (writes.length === 0) {
-      if (skipped.permission > 0 && skipped.unchanged === 0) {
-        saveDefaultError.value = "You can only save a default thread on messages you can edit.";
-        return;
-      }
-      if (skipped.permission > 0) {
-        saveDefaultError.value = "The messages you can edit are already the default. The others were left unchanged.";
-        return;
-      }
-      if (skipped.unlinked > 0 && skipped.unchanged === 0) {
-        saveDefaultError.value = "The messages on screen aren't linked, so they can't be saved as a default thread.";
-        return;
-      }
-      store.commit('ui/SET_SUCCESS', 'This thread is already the default.');
-      showSaveDefaultModal.value = false;
-      return;
-    }
-
-    isSavingDefaultThread.value = true;
-    const groups = new Map();
-    for (const write of writes) {
-      const key = String(write.messageId);
-      if (!groups.has(key)) groups.set(key, []);
-      groups.get(key).push(write);
-    }
-    const batches = [...groups.values()];
-    let saved = 0;
-    let failed = 0;
-    let cursor = 0;
-    const worker = async () => {
-      while (cursor < batches.length) {
-        const batch = batches[cursor];
-        cursor += 1;
-        for (const write of batch) {
-          try {
-            await applyDefaultWrite(write);
-            saved += 1;
-          } catch (error) {
-            failed += 1;
-            console.error('[ThreadView] Failed to save default thread link', write, error);
-          }
-        }
-      }
-    };
-
-    try {
-      const workers = Math.min(6, batches.length);
-      await Promise.all(Array.from({ length: workers }, () => worker()));
-      if (saved === 0) {
-        saveDefaultError.value = 'Could not save the default thread.';
-        return;
-      }
-      const partial = failed > 0 || skipped.permission > 0;
-      store.commit(
-        'ui/SET_SUCCESS',
-        partial
-          ? 'Saved the default thread. Some messages were left unchanged.'
-          : 'Saved default thread'
-      );
-      showSaveDefaultModal.value = false;
-      saveDefaultError.value = '';
-    } finally {
-      isSavingDefaultThread.value = false;
-    }
   };
 
   const copyThread = () => {

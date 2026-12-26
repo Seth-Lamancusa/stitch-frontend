@@ -6,15 +6,27 @@ import apiClient from './apiClient';
 
 /**
  * @param {Object} [params]
- * @param {string} [params.from_date] - Start date YYYY-MM-DD
- * @param {string} [params.to_date] - End date YYYY-MM-DD
- * @param {number} [params.limit] - Max rows (default from backend)
- * @returns {Promise<Array<{ day: string, user_uid: string|null, message_count: number }>>}
+ * @param {string} [params.from_date] - Start date YYYY-MM-DD (UTC)
+ * @param {string} [params.to_date] - End date YYYY-MM-DD (UTC)
+ * @param {'beta_testers'|'all_humans'} [params.cohort] - Cohort filter
+ * @returns {Promise<Object>}
  */
-export function getMessagesPerDay(params = {}) {
+export function getMetricsOverview(params = {}) {
   return apiClient
-    .get('/admin/metrics/messages-per-day', { params })
-    .then((res) => (res.data && Array.isArray(res.data) ? res.data : []));
+    .get('/admin/metrics/overview', { params })
+    .then((res) => res.data || {});
+}
+
+/**
+ * @param {Object} [params]
+ * @param {string} [params.from_date] - Start date YYYY-MM-DD (UTC)
+ * @param {string} [params.to_date] - End date YYYY-MM-DD (UTC)
+ * @returns {Promise<Object>}
+ */
+export function getMetricsSpend(params = {}) {
+  return apiClient
+    .get('/admin/metrics/spend', { params })
+    .then((res) => res.data || {});
 }
 
 /**
