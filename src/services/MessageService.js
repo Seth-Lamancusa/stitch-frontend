@@ -347,4 +347,14 @@ export default {
     if (Array.isArray(context)) payload.context = context
     return apiClient.post(`/messages/${id}/ping`, payload, { headers })
   },
+
+  // Submit a moderation report for a message (works signed-in or anonymous for public messages)
+  async reportMessage(id, { reason, details = null, contactEmail = null }) {
+    const headers = getAuthHeaders()
+    const payload = { reason }
+    if (details && details.trim()) payload.details = details.trim()
+    if (contactEmail && contactEmail.trim()) payload.contact_email = contactEmail.trim()
+    const response = await apiClient.post(`/messages/${id}/report`, payload, { headers })
+    return response.data
+  },
 }

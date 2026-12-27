@@ -12,6 +12,7 @@ import SurveyView from './views/app_views/SurveyView.vue';
 import ImportView from './views/app_views/ImportView.vue';
 import AdminMetricsView from './views/app_views/AdminMetricsView.vue';
 import AdminAdmissionsView from './views/app_views/AdminAdmissionsView.vue';
+import AdminReportsView from './views/app_views/AdminReportsView.vue';
 import store from './store';
 import { P } from './auth/constants.js';
 
@@ -145,6 +146,15 @@ const routes = [
     component: AdminAdmissionsView,
     meta: {
       title: 'Admin – Admissions',
+      requiredPermissions: [P.ADMIN]
+    }
+  },
+  {
+    path: '/admin/reports',
+    name: 'admin-reports',
+    component: AdminReportsView,
+    meta: {
+      title: 'Admin – Reports',
       requiredPermissions: [P.ADMIN]
     }
   },

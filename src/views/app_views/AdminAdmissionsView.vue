@@ -4,6 +4,7 @@
       <nav class="admin-nav" aria-label="Admin">
         <router-link to="/admin/metrics">Metrics</router-link>
         <router-link to="/admin/admissions">Admissions</router-link>
+        <router-link to="/admin/reports">Reports</router-link>
       </nav>
       <div class="page-header">
         <h1 class="page-title">Join lists</h1>

@@ -380,8 +380,7 @@ import { displayParts } from '../utils/annotations.js';
 import {
   compactHeaderActions,
   compactToolbarActions,
-  compactOverflowFromMenu,
-  extraCompactMoreActions
+  compactOverflowFromMenu
 } from './thread/compactActions.js';
 import { useDelayedHover } from '../composables/useDelayedHover.js';
 import ChannelsService from '../services/ChannelsService.js';
@@ -693,8 +692,9 @@ export default {
     };
 
     const displayedBranch = () => {
-      const anchorId = route.params.id;
-      if (!anchorId || props.inListView) return [];
+      if (props.inListView) return [];
+      const anchorId = route.params.id || props.message?.id;
+      if (!anchorId) return [];
       return store.getters['messages/getDisplayedBranch'](anchorId) || [];
     };
 
@@ -847,7 +847,7 @@ export default {
       {
         id: 'copy-json',
         emoji: '📋',
-        text: isJsonCopied.value ? 'Copied!' : 'JSON',
+        text: isJsonCopied.value ? 'Copied!' : 'Copy JSON',
         desktopVisible: false,
         mobileVisible: false,
         adminOnly: true,
@@ -915,7 +915,7 @@ export default {
       {
         id: 'set-default-outgoing',
         emoji: '⭐',
-        text: isShownDefaultOutgoing() ? 'Clear default outgoing' : 'Set default outgoing',
+        text: isShownDefaultOutgoing() ? 'Clear outgoing path' : 'Set outgoing path',
         desktopVisible: false,
         mobileVisible: false,
         adminOnly: false,
@@ -932,7 +932,7 @@ export default {
       {
         id: 'set-default-incoming',
         emoji: '⭐',
-        text: isShownDefaultIncoming() ? 'Clear default incoming' : 'Set default incoming',
+        text: isShownDefaultIncoming() ? 'Clear incoming path' : 'Set incoming path',
         desktopVisible: false,
         mobileVisible: false,
         adminOnly: false,
@@ -946,16 +946,6 @@ export default {
         }
       },
       {
-        id: 'similar',
-        emoji: '🔍',
-        text: 'Similar',
-        desktopVisible: false,
-        mobileVisible: false,
-        adminOnly: false,
-        handler: findSimilarMessages,
-        condition: () => !props.inListView
-      },
-      {
         id: 'add-subject',
         emoji: '#',
         text: 'Add subject',
@@ -964,6 +954,16 @@ export default {
         adminOnly: false,
         handler: () => startAddingSubject(),
         condition: () => !props.inListView && !props.message.subject && !isAddingSubject.value && canAddSubject.value
+      },
+      {
+        id: 'report',
+        emoji: '🚩',
+        text: 'Report',
+        desktopVisible: false,
+        mobileVisible: false,
+        adminOnly: false,
+        handler: () => store.dispatch('ui/openReportModal', props.message),
+        condition: () => !props.inListView && !isUserAuthor.value
       }
     ]);
     
@@ -1004,29 +1004,7 @@ export default {
 
     const compactHeaderActionList = computed(() => compactHeaderActions(messageActions.value));
     const compactToolbarActionList = computed(() => compactToolbarActions(messageActions.value));
-    const compactMoreActionList = computed(() => [
-      ...compactOverflowFromMenu(menuActions.value),
-      ...extraCompactMoreActions({
-        existingTags: existingTags.value,
-        existingChannels: existingChannels.value,
-        isPublic: isPublic.value,
-        canToggleVisibility: canToggleVisibility.value,
-        isUserRecipient: isUserRecipient.value && !isFunctionMessage(props.message),
-        isMessageUnread: isMessageUnread.value,
-        isTogglingReadStatus: isTogglingReadStatus.value,
-        isAutoMarkingAsRead: isAutoMarkingAsRead.value,
-        canDelete: canDeleteMessage(props.message) && !isSelectionMode.value,
-        canAddSubject: canAddSubject.value,
-        hasSubject: !!props.message.subject,
-        isAddingSubject: isAddingSubject.value,
-        openTagsModal,
-        openChannelsModal,
-        toggleVisibility,
-        toggleReadStatus,
-        deleteMessage: () => emit('delete', props.message),
-        startAddingSubject
-      })
-    ]);
+    const compactMoreActionList = computed(() => compactOverflowFromMenu(menuActions.value));
 
     const {
       sticky: compactMoreOpen,
@@ -1183,11 +1161,6 @@ export default {
       store.dispatch('navigation/showSpeedDialModal', { messageId: props.message.id });
     };
 
-    const findSimilarMessages = () => {
-      store.commit('navigation/SET_SIMILAR_MESSAGES_SOURCE_ID', props.message.id);
-      router.push({ path: '/search', query: { similar_to: props.message.id } });
-    };
-    
     const isFunctionCall = computed(() => isFunctionMessage(props.message));
 
     const isUserRecipient = computed(() => {

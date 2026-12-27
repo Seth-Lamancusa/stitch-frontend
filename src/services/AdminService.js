@@ -55,3 +55,31 @@ export function admitAdmission(listName, email) {
     .post('/admin/admissions', { list: listName, email })
     .then((res) => res.data);
 }
+
+/**
+ * List message moderation reports, newest first.
+ * @param {{ status?: string, offset?: number, limit?: number }} [params]
+ * @returns {Promise<{ total: number, offset: number, limit: number, rows: Array }>}
+ */
+export function getReports(params = {}) {
+  const query = {
+    status: params.status || 'open',
+    offset: Number.isFinite(params.offset) ? params.offset : 0,
+    limit: Number.isFinite(params.limit) ? params.limit : 50,
+  };
+  return apiClient
+    .get('/admin/reports', { params: query })
+    .then((res) => res.data || { total: 0, offset: 0, limit: 50, rows: [] });
+}
+
+/**
+ * Update triage status and/or resolution note on a message report.
+ * @param {string} reportId
+ * @param {{ status?: string, resolution_note?: string }} payload
+ * @returns {Promise<Object>}
+ */
+export function updateReport(reportId, payload) {
+  return apiClient
+    .patch(`/admin/reports/${encodeURIComponent(reportId)}`, payload)
+    .then((res) => res.data);
+}

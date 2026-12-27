@@ -123,6 +123,8 @@ export default {
     settingsModalOpen: false,
     messageTextSize: initialMessageTextSize,
     showLinkSwitchers: readShowLinkSwitchers(),
+    toast: null,
+    reportModalMessage: null,
   },
   
   mutations: {
@@ -204,6 +206,14 @@ export default {
       state.showLinkSwitchers = !!value
       persistShowLinkSwitchers(state.showLinkSwitchers)
       applyShowLinkSwitchersToDom(state.showLinkSwitchers)
+    },
+
+    SET_TOAST(state, toast) {
+      state.toast = toast
+    },
+
+    SET_REPORT_MODAL_MESSAGE(state, message) {
+      state.reportModalMessage = message || null
     }
   },
   
@@ -278,6 +288,35 @@ export default {
 
     setShowLinkSwitchers({ commit }, value) {
       commit('SET_SHOW_LINK_SWITCHERS', value)
+    },
+
+    showToast({ state, commit }, payload) {
+      const normalized = typeof payload === 'string'
+        ? { message: payload, type: 'success' }
+        : { message: payload?.message || '', type: payload?.type || 'success' }
+      if (!normalized.message) return
+      const id = Date.now() + Math.random()
+      commit('SET_TOAST', { ...normalized, id })
+      const duration = typeof payload === 'object' && Number.isFinite(payload?.duration) ? payload.duration : 4000
+      if (duration > 0 && typeof window !== 'undefined') {
+        window.setTimeout(() => {
+          if (state.toast && state.toast.id === id) {
+            commit('SET_TOAST', null)
+          }
+        }, duration)
+      }
+    },
+
+    clearToast({ commit }) {
+      commit('SET_TOAST', null)
+    },
+
+    openReportModal({ commit }, message) {
+      commit('SET_REPORT_MODAL_MESSAGE', message || null)
+    },
+
+    closeReportModal({ commit }) {
+      commit('SET_REPORT_MODAL_MESSAGE', null)
     }
   },
   
@@ -295,5 +334,7 @@ export default {
     settingsModalOpen: state => state.settingsModalOpen,
     messageTextSize: state => state.messageTextSize,
     showLinkSwitchers: state => state.showLinkSwitchers,
+    toast: state => state.toast,
+    reportModalMessage: state => state.reportModalMessage,
   }
 }
