@@ -49,7 +49,7 @@
         <div v-else-if="currentModal === 2" class="onboarding-body tour-step">
           <div
             class="real-node-stage"
-            :class="`phase-${currentPhase.id}`"
+            :class="[`phase-${currentPhase.id}`, { 'highlight-active-rails': showNavigationHighlights }]"
             @click.capture="onNodeStageClick"
           >
             <div v-if="parentMessage" class="mock-parent">
@@ -108,19 +108,19 @@
           </div>
         </div>
 
-        <!-- ==================== MODAL 3: INTRO THREAD LINK ==================== -->
+        <!-- ==================== MODAL 3: FEEDBACK THREAD LINK ==================== -->
         <div v-else-if="currentModal === 3" class="onboarding-body simple-step">
-          <h2 id="onboarding-title">Introduction thread</h2>
+          <h2 id="onboarding-title">Feedback thread</h2>
           <p class="simple-sub">
-            Say hello or test out branching in the community introduction thread.
+            Share your thoughts, report issues, or suggest improvements in the feedback thread.
           </p>
 
           <a
-            :href="appUrl(introThreadRoute)"
+            :href="appUrl(feedbackThreadRoute)"
             class="message-link"
             @click="dismissOnboarding"
           >
-            {{ appUrl(introThreadRoute) }} →
+            {{ appUrl(feedbackThreadRoute) }} →
           </a>
         </div>
 
@@ -173,9 +173,10 @@ import MessageNode from '../MessageNode.vue';
 import { appUrl } from '../../config/appConfig.js';
 import { isMobileDisclaimerPending, MOBILE_DISCLAIMER_ACCEPTED_EVENT } from '../../utils/mobileDisclaimer.js';
 
+import { FEEDBACK_MESSAGE_ID } from '../../config/appConfig.js';
+
 const ONBOARDING_STORAGE_KEY = 'stitch_onboarding_completed_v1';
 const THEME_STORAGE_KEY = 'stitch_theme';
-const INTRO_THREAD_MESSAGE_ID = '579d38c3';
 
 // Two sibling replies under one parent. Sibling rails switch between them.
 const DEMO_NODE_1 = 'onboarding_demo_node_1';
@@ -193,6 +194,7 @@ const onboardingOpen = computed(() => store.getters['ui/onboardingOpen']);
 const currentModal = ref(1);
 const currentPhaseIndex = ref(0);
 const mobileDisclaimerBlocking = ref(isMobileDisclaimerPending());
+const navigationRailClicks = ref(0); // Track sibling rail clicks during navigation phase
 
 const PARENT_COPY = 'I think Stitch is a really cool platform!';
 const REPLY_ONE_COPY = 'I agree! It\'s a great place for multiple people to weigh in with different responses.';
@@ -202,7 +204,7 @@ const activeChildId = ref(DEMO_NODE_1);
 const activeChildMessage = computed(() => store.getters['messages/getMessage'](activeChildId.value));
 const parentMessage = computed(() => store.getters['messages/getMessage'](DEMO_REPLY_PARENT_ID));
 
-const introThreadRoute = `/messages/${INTRO_THREAD_MESSAGE_ID}`;
+const feedbackThreadRoute = `/messages/${FEEDBACK_MESSAGE_ID}`;
 
 const phases = [
   {
@@ -232,6 +234,11 @@ const phases = [
 ];
 
 const currentPhase = computed(() => phases[currentPhaseIndex.value] || phases[0]);
+
+// Show navigation rail highlights only during first two clicks when phase is active
+const showNavigationHighlights = computed(() => 
+  currentPhase.value?.id === 'navigation' && navigationRailClicks.value < 2
+);
 
 const seedDemoMessages = () => {
   const uid = user.value?.uid || 'demo_user';
@@ -307,7 +314,13 @@ const syncMenuForPhase = () => {
 
 const setPhase = (idx) => {
   const clamped = Math.max(0, Math.min(phases.length - 1, idx));
+  const prevPhase = phases[currentPhaseIndex.value]?.id;
+  const nextPhase = phases[clamped]?.id;
   currentPhaseIndex.value = clamped;
+  // Reset rail click count when entering navigation phase
+  if (nextPhase === 'navigation' && prevPhase !== 'navigation') {
+    navigationRailClicks.value = 0;
+  }
   syncMenuForPhase();
 };
 
@@ -326,6 +339,10 @@ const switchDemoSibling = (targetId, direction) => {
     targetId,
     direction
   });
+  // Track rail clicks during navigation phase for highlight behavior
+  if (currentPhase.value?.id === 'navigation') {
+    navigationRailClicks.value++;
+  }
   syncMenuForPhase();
 };
 
@@ -450,6 +467,7 @@ watch(onboardingOpen, (isOpen) => {
     seedDemoMessages();
     currentModal.value = 1;
     currentPhaseIndex.value = 0;
+    navigationRailClicks.value = 0;
     store.dispatch('navigation/hideActionBar', DEMO_NODE_1);
     store.dispatch('navigation/hideActionBar', DEMO_NODE_2);
   } else {
@@ -824,14 +842,15 @@ onBeforeUnmount(() => {
   border-radius: 6px;
 }
 
-/* Phase 4: spotlight border on the rail that can be clicked. */
-.real-node-stage.phase-navigation :deep(.sibling-navigator .nav-button:not(.disabled):not(:disabled)::before) {
+/* Phase 4: spotlight border on the rail that can be clicked.
+   Only highlight during first two clicks when rails are active. */
+.real-node-stage.phase-navigation.highlight-active-rails :deep(.sibling-navigator .nav-button:not(.disabled):not(:disabled)::before) {
   display: block;
   border: 2px solid var(--primary-color, #8fbf9f);
   box-sizing: border-box;
 }
 
-.real-node-stage.phase-navigation :deep(.mobile-sibling-nav .mobile-nav-btn:not(.disabled):not(:disabled)) {
+.real-node-stage.phase-navigation.highlight-active-rails :deep(.mobile-sibling-nav .mobile-nav-btn:not(.disabled):not(:disabled)) {
   border: 2px solid var(--primary-color, #8fbf9f);
   box-shadow: none;
 }
