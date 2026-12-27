@@ -372,6 +372,17 @@ const menuActions = computed(() => {
     },
     { id: 'refresh-replies', emoji: '🔄', text: 'Refresh replies', close: true, run: () => emit('refreshReplies', props.message.id) },
     { id: 'links', emoji: '🪡', text: 'Stitch', close: true, run: openLinks },
+    ...(displayedBranchIndex() > 0
+      ? [{ id: 'truncate-above', emoji: '⬆️', text: 'Truncate above', close: true, run: truncateAbove }]
+      : []),
+    {
+      id: 'truncate-below',
+      emoji: '⬇️',
+      text: 'Truncate below',
+      disabled: !canTruncateBelow(),
+      close: true,
+      run: truncateBelow
+    },
     {
       id: 'center',
       emoji: '🎯',
@@ -379,19 +390,18 @@ const menuActions = computed(() => {
       disabled: isCentered.value,
       close: true,
       run: () => { if (!isCentered.value) emit('center', props.message.id); }
-    },
-    { id: 'similar', emoji: '🔍', text: 'Similar', close: true, run: findSimilar }
+    }
   ];
   if (isAdmin.value) {
     items.splice(4, 0, {
       id: 'copy-json',
       emoji: '📋',
-      text: jsonCopied.value ? 'Copied!' : 'JSON',
+      text: jsonCopied.value ? 'Copied!' : 'Copy JSON',
       run: copyJson
     });
   }
   if (canOrderReplies.value) {
-    items.splice(items.length - 1, 0, {
+    items.push({
       id: 'reply-order',
       emoji: '📋',
       text: 'Order',
@@ -400,19 +410,19 @@ const menuActions = computed(() => {
     });
   }
   if (canSetDefaultOutgoing.value) {
-    items.splice(items.length - 1, 0, {
+    items.push({
       id: 'set-default-outgoing',
       emoji: '⭐',
-      text: isDefaultOutgoing.value ? 'Clear default outgoing' : 'Set default outgoing',
+      text: isDefaultOutgoing.value ? 'Clear outgoing path' : 'Set outgoing path',
       close: true,
       run: toggleDefaultOutgoing
     });
   }
   if (canSetDefaultIncoming.value) {
-    items.splice(items.length - 1, 0, {
+    items.push({
       id: 'set-default-incoming',
       emoji: '⭐',
-      text: isDefaultIncoming.value ? 'Clear default incoming' : 'Set default incoming',
+      text: isDefaultIncoming.value ? 'Clear incoming path' : 'Set incoming path',
       close: true,
       run: toggleDefaultIncoming
     });
@@ -451,9 +461,45 @@ function openLinks() {
   emit('showLinks', props.message);
 }
 
-function findSimilar() {
-  store.commit('navigation/SET_SIMILAR_MESSAGES_SOURCE_ID', props.message.id);
-  router.push({ path: '/search', query: { similar_to: props.message.id } });
+function displayedBranch() {
+  const anchorId = route.params.id || props.message?.id;
+  if (!anchorId) return [];
+  return store.getters['messages/getDisplayedBranch'](anchorId) || [];
+}
+
+function displayedBranchIndex() {
+  return displayedBranch().findIndex((message) => String(message.id) === String(props.message.id));
+}
+
+function canTruncateBelow() {
+  const index = displayedBranchIndex();
+  const branch = displayedBranch();
+  return index >= 0 && index < branch.length - 1;
+}
+
+function clipVisibleBranch(side) {
+  const branch = displayedBranch();
+  const index = displayedBranchIndex();
+  if (index < 0) return;
+  const neighbor = side === 'above' ? branch[index - 1] : branch[index + 1];
+  if (!neighbor) return;
+  store.commit('messages/SET_BRANCH_CLIP', {
+    messageId: props.message.id,
+    side,
+    hiddenId: neighbor.id,
+  });
+  const routeIndex = branch.findIndex((message) => String(message.id) === String(route.params.id));
+  const routeFallsOutside = side === 'above' ? routeIndex > -1 && routeIndex < index : routeIndex > index;
+  if (routeFallsOutside) emit('center', props.message.id);
+  store.dispatch('navigation/hideActionBar', props.message.id);
+}
+
+function truncateAbove() {
+  clipVisibleBranch('above');
+}
+
+function truncateBelow() {
+  clipVisibleBranch('below');
 }
 
 function keepMessageLists(updated, existing) {

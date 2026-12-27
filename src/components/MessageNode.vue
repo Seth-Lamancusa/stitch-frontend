@@ -875,10 +875,11 @@ export default {
         mobileVisible: false,
         adminOnly: false,
         handler: truncateBelow,
-        condition: () => {
+        condition: () => !props.inListView,
+        disabled: () => {
           const index = displayedBranchIndex();
           const branch = displayedBranch();
-          return index >= 0 && index < branch.length - 1;
+          return !(index >= 0 && index < branch.length - 1);
         }
       },
       {
