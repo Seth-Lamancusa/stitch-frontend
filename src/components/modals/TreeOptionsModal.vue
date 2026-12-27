@@ -128,7 +128,9 @@
                 <span class="text">Make Private</span>
               </button>
             </div>
-            <p class="helper-text">This will update visibility for all messages in this conversation.</p>
+            <p class="helper-text">
+              Only updates messages you authored (or bots you manage). Other messages keep their current visibility.
+            </p>
           </div>
         </div>
       </div>
@@ -137,25 +139,48 @@
   
   <!-- Confirmation overlay (teleported to body) -->
   <teleport to="body">
-    <div v-if="showConfirmation && isVisible" class="modal-overlay confirmation-overlay" @click.self="cancelConfirmation">
+    <div v-if="showConfirmation && isVisible" class="modal-overlay confirmation-overlay" @click.self="handleOverlayClose">
       <div class="confirmation-modal">
         <div class="confirmation-header">
-          <h4>Confirm Add Recipient</h4>
+          <h4>{{ publicityResult ? publicityResult.title : confirmationTitle }}</h4>
         </div>
         
-        <div class="confirmation-content">
+        <div v-if="publicityResult" class="confirmation-content">
+          <div class="result-warning">
+            <p class="result-summary">{{ publicityResult.message }}</p>
+            <p v-if="publicityResult.detail" class="result-detail">{{ publicityResult.detail }}</p>
+          </div>
+
+          <div class="confirmation-actions">
+            <button @click="acknowledgePublicityResult" class="confirm-btn">
+              Done
+            </button>
+          </div>
+        </div>
+
+        <div v-else class="confirmation-content">
           <p v-if="confirmationType === 'recipient'">
             Add <strong>{{ selectedUser?.display_name || selectedUser?.user_tag }}</strong> (@{{ selectedUser?.user_tag }}) to all messages in this conversation?
           </p>
           <p v-else-if="confirmationType === 'channel'">
             Add all messages in this conversation to channel <strong>{{ selectedChannel?.display_name }}</strong>?
           </p>
-          <p v-else-if="confirmationType === 'public'">
-            Make all messages in this conversation <strong>public</strong>?
-          </p>
-          <p v-else-if="confirmationType === 'private'">
-            Make all messages in this conversation <strong>private</strong>?
-          </p>
+          <template v-else-if="confirmationType === 'public'">
+            <p>
+              Make your messages in this conversation <strong>public</strong>?
+            </p>
+            <p class="confirmation-note">
+              Messages authored by other users or bots you don't manage will keep their current visibility.
+            </p>
+          </template>
+          <template v-else-if="confirmationType === 'private'">
+            <p>
+              Make your messages in this conversation <strong>private</strong>?
+            </p>
+            <p class="confirmation-note">
+              Messages authored by other users or bots you don't manage won't be changed and may remain public.
+            </p>
+          </template>
           
           <div class="confirmation-actions">
             <button 
@@ -186,10 +211,11 @@
 </template>
 
 <script setup>
-import { ref, watch, nextTick } from 'vue';
+import { ref, computed, watch, nextTick } from 'vue';
 import { useStore } from 'vuex';
 import MessageService from '../../services/MessageService.js';
 import ChannelsService from '../../services/ChannelsService.js';
+import { summarizeBatchPublicityResult } from '../../utils/batchPublicity.js';
 
 const props = defineProps({
   isVisible: {
@@ -230,11 +256,27 @@ let channelSearchTimeout = null;
 
 // Publicity state
 const showPublicityOptions = ref(false);
+const publicityResult = ref(null);
 
 // Confirmation state
 const showConfirmation = ref(false);
 const confirmationType = ref(null); // 'recipient', 'channel', 'public', 'private'
 const isProcessing = ref(false);
+
+const confirmationTitle = computed(() => {
+  switch (confirmationType.value) {
+    case 'recipient':
+      return 'Confirm Add Recipient';
+    case 'channel':
+      return 'Confirm Add to Channel';
+    case 'public':
+      return 'Confirm Make Public';
+    case 'private':
+      return 'Confirm Make Private';
+    default:
+      return 'Confirm Action';
+  }
+});
 
 // Watch for modal visibility
 watch(() => props.isVisible, (newVal) => {
@@ -261,6 +303,7 @@ const resetState = () => {
   showChannelSearchResults.value = false;
   
   showPublicityOptions.value = false;
+  publicityResult.value = null;
   
   showConfirmation.value = false;
   confirmationType.value = null;
@@ -395,9 +438,24 @@ const initiateSetPrivate = () => {
 const cancelConfirmation = () => {
   if (isProcessing.value) return;
   showConfirmation.value = false;
+  publicityResult.value = null;
   selectedUser.value = null;
   selectedChannel.value = null;
   confirmationType.value = null;
+};
+
+const acknowledgePublicityResult = () => {
+  showConfirmation.value = false;
+  resetState();
+  closeModal();
+};
+
+const handleOverlayClose = () => {
+  if (publicityResult.value) {
+    acknowledgePublicityResult();
+  } else {
+    cancelConfirmation();
+  }
 };
 
 const confirmAction = async () => {
@@ -415,6 +473,7 @@ const confirmAction = async () => {
     }
     
     // 2. Execute Action
+    let batchPublicitySummary = null;
     if (confirmationType.value === 'recipient') {
       const recipient = {
         uid: selectedUser.value.uid,
@@ -438,9 +497,15 @@ const confirmAction = async () => {
       
     } else if (confirmationType.value === 'public' || confirmationType.value === 'private') {
       const isPublic = confirmationType.value === 'public';
-      await MessageService.setMessagesPublic(messageIds, isPublic);
+      const resp = await MessageService.setMessagesPublic(messageIds, isPublic);
+      batchPublicitySummary = summarizeBatchPublicityResult(resp?.data, isPublic, messageIds.length);
       
-      emit('publicity-updated', { isPublic, count: messageIds.length });
+      emit('publicity-updated', {
+        isPublic,
+        count: batchPublicitySummary.updated,
+        failedCount: batchPublicitySummary.failed,
+        total: batchPublicitySummary.total,
+      });
     }
     
     // 3. Refresh UI
@@ -449,6 +514,15 @@ const confirmAction = async () => {
       radius: 10
     });
     
+    if (batchPublicitySummary && batchPublicitySummary.failed > 0) {
+      publicityResult.value = batchPublicitySummary;
+      return;
+    }
+
+    if (batchPublicitySummary) {
+      store.commit('ui/SET_SUCCESS', batchPublicitySummary.message);
+    }
+
     // Close
     showConfirmation.value = false;
     resetState();
@@ -734,6 +808,31 @@ const closeModal = () => {
   color: var(--color-text);
   font-size: var(--font-size-sm);
   line-height: 1.4;
+}
+
+.confirmation-content p.confirmation-note {
+  margin-top: -12px;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+}
+
+.result-warning {
+  background-color: rgba(var(--color-warning-rgb, 255, 193, 7), 0.12);
+  border: 1px solid var(--color-warning, #f59e0b);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  margin-bottom: 20px;
+}
+
+.confirmation-content .result-warning p.result-summary {
+  margin: 0 0 6px 0;
+  font-weight: 500;
+}
+
+.confirmation-content .result-warning p.result-detail {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
 }
 
 .confirmation-actions {
