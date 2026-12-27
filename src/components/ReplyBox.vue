@@ -194,6 +194,32 @@
       <!-- Text area - hidden in add recipients mode -->
       <div v-if="!isAddRecipientsMode" class="reply-sheet__textarea-container">
         
+        <!-- Mobile compact recipients strip - shows current recipients with add button -->
+        <div v-if="isMobileLayout && isKeyboardVisible && recipients.length > 0" class="mobile-recipients-strip">
+          <div class="mobile-recipients-list">
+            <span 
+              v-for="r in recipients.slice(0, 3)" 
+              :key="r.uid" 
+              class="mobile-recipient-chip"
+              :class="{ 'mobile-recipient-chip--bot': r.is_bot }"
+            >
+              {{ r.display_name || r.user_tag }}
+            </span>
+            <span v-if="recipients.length > 3" class="mobile-recipients-more">
+              +{{ recipients.length - 3 }}
+            </span>
+          </div>
+          <button 
+            type="button" 
+            class="mobile-recipients-add-btn"
+            @click="toggleRecipientSelector"
+            :disabled="!canInteract"
+            aria-label="Add recipient"
+          >
+            +
+          </button>
+        </div>
+        
         <!-- Subject Input -->
         <div v-if="!showVerifyCTA && showSubject" class="subject-input-wrapper">
           <input 
@@ -290,26 +316,45 @@
           </button>
         </div>
 
-        <div v-if="!showVerifyCTA" class="md-controls" aria-label="Formatting">
-          <button type="button" class="md-control" aria-label="Bold" :disabled="!canInteract" @mousedown.prevent @click="applyFormatting('bold')"><strong>B</strong></button>
-          <button type="button" class="md-control md-control--italic" aria-label="Italic" :disabled="!canInteract" @mousedown.prevent @click="applyFormatting('italic')"><em>I</em></button>
-          <button type="button" class="md-control" aria-label="Link" :disabled="!canInteract" @mousedown.prevent @click="applyFormatting('link')">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 13.5a4 4 0 0 0 5.7.2l2.3-2.3a4 4 0 0 0-5.7-5.6L11.5 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M13.5 10.5a4 4 0 0 0-5.7-.2l-2.3 2.3a4 4 0 0 0 5.7 5.6L12.5 17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-          </button>
-          <button type="button" class="md-control md-control--code" aria-label="Code" :disabled="!canInteract" @mousedown.prevent @click="applyFormatting('code')">&lt;/&gt;</button>
-          <button type="button" class="md-control" aria-label="Quote" :disabled="!canInteract" @mousedown.prevent @click="applyFormatting('quote')">❝</button>
-          <button type="button" class="md-control" aria-label="Bulleted list" :disabled="!canInteract" @mousedown.prevent @click="applyFormatting('bullet')">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="7" r="1.4" fill="currentColor"/><circle cx="5" cy="12" r="1.4" fill="currentColor"/><circle cx="5" cy="17" r="1.4" fill="currentColor"/><path d="M9 7h10M9 12h10M9 17h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-          </button>
-          <button type="button" class="md-control" aria-label="Numbered list" :disabled="!canInteract" @mousedown.prevent @click="applyFormatting('number')">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5.5L6.2 5M4 12h2.4c.6 0 .6 1.2 0 1.6L4 16h2.6M9 7h10M9 12h10M9 17h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          </button>
-          <span
-            class="content-char-count"
-            :class="{ 'content-char-count--error': content.length > MAX_MESSAGE_CONTENT_LENGTH }"
-          >
-            {{ content.length }}/{{ MAX_MESSAGE_CONTENT_LENGTH }}
-          </span>
+        <div v-if="!showVerifyCTA" class="md-controls-wrapper">
+          <!-- Mobile: discover button to toggle markdown controls -->
+          <div class="md-controls-row">
+            <button 
+              type="button" 
+              class="md-discover-btn"
+              :class="{ 'md-discover-btn--active': showMdControls }"
+              @mousedown.prevent 
+              @click="showMdControls = !showMdControls"
+              :disabled="!canInteract"
+              :aria-expanded="showMdControls"
+              aria-label="Toggle formatting options"
+              title="Formatting"
+            >
+              <span class="md-discover-icon">Aa</span>
+            </button>
+            <span
+              class="content-char-count"
+              :class="{ 'content-char-count--error': content.length > MAX_MESSAGE_CONTENT_LENGTH }"
+            >
+              {{ content.length }}/{{ MAX_MESSAGE_CONTENT_LENGTH }}
+            </span>
+          </div>
+          <!-- Markdown controls - visible on desktop, toggled on mobile -->
+          <div class="md-controls" :class="{ 'md-controls--visible': showMdControls }" aria-label="Formatting">
+            <button type="button" class="md-control" aria-label="Bold" :disabled="!canInteract" @mousedown.prevent @click="applyFormatting('bold')"><strong>B</strong></button>
+            <button type="button" class="md-control md-control--italic" aria-label="Italic" :disabled="!canInteract" @mousedown.prevent @click="applyFormatting('italic')"><em>I</em></button>
+            <button type="button" class="md-control" aria-label="Link" :disabled="!canInteract" @mousedown.prevent @click="applyFormatting('link')">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 13.5a4 4 0 0 0 5.7.2l2.3-2.3a4 4 0 0 0-5.7-5.6L11.5 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M13.5 10.5a4 4 0 0 0-5.7-.2l-2.3 2.3a4 4 0 0 0 5.7 5.6L12.5 17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            </button>
+            <button type="button" class="md-control md-control--code" aria-label="Code" :disabled="!canInteract" @mousedown.prevent @click="applyFormatting('code')">&lt;/&gt;</button>
+            <button type="button" class="md-control" aria-label="Quote" :disabled="!canInteract" @mousedown.prevent @click="applyFormatting('quote')">❝</button>
+            <button type="button" class="md-control" aria-label="Bulleted list" :disabled="!canInteract" @mousedown.prevent @click="applyFormatting('bullet')">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="7" r="1.4" fill="currentColor"/><circle cx="5" cy="12" r="1.4" fill="currentColor"/><circle cx="5" cy="17" r="1.4" fill="currentColor"/><path d="M9 7h10M9 12h10M9 17h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            </button>
+            <button type="button" class="md-control" aria-label="Numbered list" :disabled="!canInteract" @mousedown.prevent @click="applyFormatting('number')">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5.5L6.2 5M4 12h2.4c.6 0 .6 1.2 0 1.6L4 16h2.6M9 7h10M9 12h10M9 17h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+          </div>
         </div>
       </div>
       
@@ -461,6 +506,7 @@ const showRecipientSelector = ref(false);
 const showBotModal = ref(false);
 const showTagsModal = ref(false);
 const showChannelsModal = ref(false);
+const showMdControls = ref(false); // Mobile: toggle markdown controls visibility
 
 // Channels state
 const replyChannels = ref([]);
@@ -3132,6 +3178,29 @@ defineExpose({
   font-weight: 500;
 }
 
+/* Markdown controls wrapper for mobile discover toggle */
+.md-controls-wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+  margin-bottom: 14px;
+  padding: 0 4px;
+}
+
+.md-controls-row {
+  display: none; /* Hidden on desktop, shown on mobile */
+}
+
+.md-discover-btn {
+  display: none; /* Hidden on desktop */
+}
+
+/* Mobile recipients strip */
+.mobile-recipients-strip {
+  display: none; /* Hidden on desktop */
+}
+
 .md-control--code {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 13px;
@@ -3250,7 +3319,7 @@ defineExpose({
     right: 12px;
   }
   
-  /* Mobile optimizations */
+  /* Mobile optimizations - compact, scrollable, keyboard-aware */
   
   .reply-sheet {
     border-radius: 16px 16px 0 0;
@@ -3259,13 +3328,21 @@ defineExpose({
     height: auto;
     overflow-x: hidden;
     overflow-y: auto;
+    -webkit-overflow-scrolling: touch; /* Smooth momentum scroll on iOS */
+    overscroll-behavior: contain; /* Prevent scroll chaining to parent */
+  }
+
+  /* When keyboard is raised, allow more content visible */
+  .reply-sheet--raised {
+    max-height: min(40dvh, var(--stitch-composer-max, 40dvh));
   }
 
   .reply-sheet__toolbar {
-    padding: 8px 10px;
+    padding: 6px 10px;
     margin-bottom: 0;
-    min-height: 48px;
+    min-height: 40px;
     align-items: center;
+    flex-shrink: 0; /* Don't shrink toolbar when scrolling */
   }
 
   .toolbar-left {
@@ -3376,12 +3453,140 @@ defineExpose({
     background-color: transparent;
   }
 
-  .md-controls {
-    flex-wrap: nowrap;
+  /* Mobile recipients strip - compact display above textarea */
+  .mobile-recipients-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 0;
+    gap: 8px;
+    border-bottom: 1px solid var(--color-border, #2f332f);
+    margin-bottom: 8px;
+  }
+
+  .mobile-recipients-list {
+    display: flex;
+    align-items: center;
     gap: 4px;
+    flex: 1;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .mobile-recipients-list::-webkit-scrollbar {
+    display: none;
+  }
+
+  .mobile-recipient-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 12px;
+    background: rgba(79, 140, 255, 0.15);
+    color: #7eb3ff;
+    font-size: 11px;
+    font-weight: 500;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .mobile-recipient-chip--bot {
+    background: rgba(143, 191, 159, 0.15);
+    color: var(--color-primary, #8fbf9f);
+  }
+
+  .mobile-recipients-more {
+    font-size: 11px;
+    color: var(--color-text-secondary);
+    white-space: nowrap;
+  }
+
+  .mobile-recipients-add-btn {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    border: 1px dashed rgba(79, 140, 255, 0.5);
+    background: transparent;
+    color: #7eb3ff;
+    font-size: 14px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .mobile-recipients-add-btn:hover:not(:disabled) {
+    background: rgba(79, 140, 255, 0.1);
+  }
+
+  .mobile-recipients-add-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  /* Mobile markdown controls wrapper */
+  .md-controls-wrapper {
     margin-top: 6px;
     margin-bottom: 4px;
     padding: 0;
+    gap: 4px;
+  }
+
+  .md-controls-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .md-discover-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 1px solid #3a423d;
+    border-radius: 8px;
+    background: #2c332f;
+    color: var(--color-text-secondary);
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+
+  .md-discover-btn:hover:not(:disabled) {
+    background: #3a423d;
+    color: var(--color-text);
+  }
+
+  .md-discover-btn--active {
+    background: rgba(79, 140, 255, 0.15);
+    border-color: rgba(79, 140, 255, 0.4);
+    color: #7eb3ff;
+  }
+
+  .md-discover-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .md-discover-icon {
+    font-size: 12px;
+    font-weight: 600;
+    font-family: inherit;
+  }
+
+  .md-controls {
+    display: none; /* Hidden by default on mobile */
+    flex-wrap: nowrap;
+    gap: 4px;
+    padding: 0;
+  }
+
+  .md-controls--visible {
+    display: flex;
   }
 
   .md-control {
@@ -3404,7 +3609,7 @@ defineExpose({
 
   .content-char-count {
     flex: 0 0 auto;
-    margin-left: 2px;
+    margin-left: auto;
     font-size: 10px;
   }
   
@@ -3421,8 +3626,27 @@ defineExpose({
   }
   
   .reply-sheet__textarea-container {
-    flex: none; /* Don't expand to fill space on mobile */
-    padding: 0 10px 12px 10px;
+    flex: 1 1 auto;
+    min-height: 0; /* Allow shrinking for scroll */
+    padding: 0 10px 8px 10px;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* Compact header on mobile */
+  .reply-sheet__header {
+    padding: 6px 12px;
+    min-height: 36px;
+  }
+
+  .reply-sheet__title {
+    font-size: 13px;
+  }
+
+  .reply-sheet__close-button {
+    width: 28px;
+    height: 28px;
+    font-size: 18px;
   }
 }
 
