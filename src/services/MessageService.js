@@ -25,7 +25,7 @@ const getAuthHeaders = () => ({})
 export default {
   // Send a message or reply (supports optional tags)
   // recipients can be:
-  //   - String: "alice" or "@alice" or "uid:abc123" (defaults to notify=true, public=false)
+  //   - String: "alice" or "@alice" or "uid:abc123" (defaults to notify=true, public=false on the API)
   //   - Object: {user_tag: "alice", public: true, notify: false} for per-recipient control
   async sendReply(parentId, content, isPrivate = false, recipients = [], content_author = null, tags = null, files = null, subject = null, channel_ids = null, context = null, extras = null) {
     const headers = getAuthHeaders()
@@ -185,7 +185,7 @@ export default {
 
   // Add recipients to the named messages. Related messages are not discovered.
   // recipients can be:
-  //   - String: "alice" or "@alice" or "uid:abc123" (defaults to notify=true, public=false)
+  //   - String: "alice" or "@alice" or "uid:abc123" (defaults to notify=true, public=false on the API)
   //   - Object: {user_tag: "alice", public: true, notify: false} for per-recipient control
   async addRecipientsToMessage(messageIdOrIds, recipients) {
     const headers = getAuthHeaders()

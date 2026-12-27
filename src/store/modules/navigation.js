@@ -227,6 +227,7 @@ export default {
           ...recipient, 
           isNew: true, 
           isExisting: false,
+          public: recipient.public === false ? false : true,
           notify: recipient.notify !== undefined ? recipient.notify : true
         });
       }
@@ -277,6 +278,7 @@ export default {
           ...recipient, 
           isNew: true, 
           isExisting: false,
+          public: recipient.public === false ? false : true,
           notify: recipient.notify !== undefined ? recipient.notify : true
         });
       }
@@ -774,7 +776,7 @@ export default {
             is_bot: authorIsBot || !!message.author?.isBot,
             ...testerFlags(message.author),
             available_versions: message.author?.available_versions ?? message.author?.availableVersions ?? null,
-            public: false,
+            public: true,
             notify: !isAnnotationContext
           };
           newRecipients.push(authorRecipient);

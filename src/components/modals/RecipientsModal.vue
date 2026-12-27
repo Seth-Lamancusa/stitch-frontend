@@ -683,6 +683,7 @@ function addToDraft(recipient) {
       ...recipient,
       isNew: true,
       isExisting: false,
+      public: recipient.public === false ? false : true,
       notify: props.allowNotify
         ? (recipient.notify !== undefined ? recipient.notify : true)
         : false
@@ -1198,8 +1199,8 @@ const selectSearchResult = (user) => {
       is_bot: !!(user.is_bot ?? user.isBot),
       ...testerFlags(user),
       available_versions: user.available_versions ?? user.availableVersions ?? null,
-      public: false, // Default to private (BCC)
-      visible: false
+      public: true, // Default to visible (CC)
+      visible: true
     };
     
     console.log('[RecipientsModal] Adding recipient to store:', recipientToAdd);
@@ -1478,7 +1479,9 @@ const toggleSpeedDialUser = (user) => {
       // Speed dial users may include bot fields; if not, the UI will fall back to Default.
       is_bot: isBot,
       ...testerFlags(user),
-      available_versions: user.available_versions ?? user.availableVersions ?? managedMatch?.available_versions ?? managedMatch?.availableVersions ?? null
+      available_versions: user.available_versions ?? user.availableVersions ?? managedMatch?.available_versions ?? managedMatch?.availableVersions ?? null,
+      public: true,
+      visible: true
     });
   }
 };
