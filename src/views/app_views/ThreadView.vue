@@ -245,6 +245,7 @@
       :is-open="showLinksModal"
       :message="linksModalMessage"
       @close="closeLinksModal"
+      @linksCreated="handleLinksCreated"
     />
 
     <!-- Global Recipients Modal -->
@@ -304,7 +305,7 @@ import LoginButton from '@buttons/LoginButton.vue'
 import { useCompactThread } from '../../composables/useCompactThread.js';
 import { dismissMobileKeyboard } from '../../utils/mobileKeyboard.js';
 import { contentText, getAuthorDisplayName, getAuthorUserTag } from '../../utils/messageCompat.js';
-import { activeContextWalk, branchRowKey, continuationIds, earlierParentIds, missingVisibleHop, resolvedBranchParent, uniqueIds, visibleOutgoingId } from '../../store/branchContext.js';
+import { activeContextWalk, boundaryClipHiddenId, branchRowKey, continuationIds, earlierParentIds, missingVisibleHop, resolvedBranchParent, uniqueIds, visibleOutgoingId } from '../../store/branchContext.js';
 import { messageUrl } from '../../config/appConfig.js';
 import { dismissPersistentError, reportError } from '../../utils/userErrors.js';
 
@@ -1566,6 +1567,73 @@ const closeLinksModal = () => {
   linksModalMessage.value = null;
 };
 
+// When a stitch is created at the top or bottom of the visible thread, load
+// just that single stitched message and clip on its far side so its own
+// ancestors/replies do not auto-load until the user clicks to view them.
+const handleLinksCreated = async ({ direction, sourceMessageId, links } = {}) => {
+  if (!links?.length || displayedMessages.value.length === 0) return;
+  const head = displayedMessages.value[0];
+  const tail = displayedMessages.value[displayedMessages.value.length - 1];
+
+  const isTop = direction === 'incoming' && sameEdgeId(sourceMessageId, head?.id);
+  const isBottom = direction === 'outgoing' && sameEdgeId(sourceMessageId, tail?.id);
+  if (!isTop && !isBottom) return;
+
+  const firstLink = links[0];
+  const targetId = isTop ? firstLink.messageIdFrom : firstLink.messageIdTo;
+  if (!targetId) return;
+  if (displayedMessages.value.some(m => sameEdgeId(m.id, targetId))) return;
+
+  const boundaryMsg = isTop ? head : tail;
+  const anchor = isTop ? captureVisibleAnchor() : null;
+
+  try {
+    await store.dispatch('messages/loadMessage', targetId);
+    const target = storedMessage(targetId);
+    if (!target) return;
+
+    if (isTop) {
+      store.commit('messages/CLEAR_BRANCH_CLIP', { messageId: boundaryMsg.id, side: 'above' });
+      store.commit('messages/CLEAR_BRANCH_CLIP', { messageId: target.id, side: 'below' });
+      const hiddenParentId = boundaryClipHiddenId(target, 'above');
+      if (hiddenParentId) {
+        store.commit('messages/SET_BRANCH_CLIP', {
+          messageId: target.id,
+          side: 'above',
+          hiddenId: hiddenParentId,
+        });
+      }
+      store.commit('messages/SET_BRANCH_LINK', { parentId: target.id, childId: boundaryMsg.id });
+    } else {
+      store.commit('messages/CLEAR_BRANCH_CLIP', { messageId: boundaryMsg.id, side: 'below' });
+      store.commit('messages/CLEAR_BRANCH_CLIP', { messageId: target.id, side: 'above' });
+      const hiddenChildId = boundaryClipHiddenId(target, 'below');
+      if (hiddenChildId) {
+        store.commit('messages/SET_BRANCH_CLIP', {
+          messageId: target.id,
+          side: 'below',
+          hiddenId: hiddenChildId,
+        });
+      }
+      store.commit('messages/SET_BRANCH_LINK', { parentId: boundaryMsg.id, childId: target.id });
+    }
+
+    const leave = await endContextWalk(boundaryMsg.id);
+    if (leave === 'navigated') return;
+
+    await store.dispatch('messages/prepareBranchPath', boundaryMsg.id);
+    await renderThread(true, true);
+    if (isTop) {
+      await restoreVisibleAnchor(anchor);
+      topBoundary.value = snapshotUp(displayedMessages.value);
+    } else {
+      bottomBoundary.value = snapshotDown(displayedMessages.value);
+    }
+  } catch (err) {
+    console.error('[ThreadView] Failed to load newly stitched message:', err);
+  }
+};
+
 // Recipients modal methods
 const closeRecipientsModal = () => {
   store.dispatch('navigation/hideRecipientsModal');
@@ -2150,6 +2218,40 @@ const handleLoadContextBoundary = async (position) => {
     const held = side === 'above' ? edge?.branch_clip_parent : edge?.branch_clip_child;
     if (held) {
       const anchor = captureVisibleAnchor();
+      if (!storedMessage(held)) {
+        if (side === 'above') {
+          const parentId = resolvedBranchParent(edge);
+          if (parentId && !sameEdgeId(parentId, edge.parent_id)) {
+            await store.dispatch('messages/loadDefaultPath', {
+              messageId: edge.id,
+              up: LOAD_RADIUS,
+              down: 0,
+            });
+          } else {
+            await store.dispatch('messages/loadMessageBranchUp', {
+              messageId: edge.id,
+              depth: LOAD_RADIUS,
+            });
+          }
+        } else {
+          const nextId = visibleOutgoingId(edge);
+          const nextIsReply = nextId && (edge.child_ids || []).some(id => sameEdgeId(id, nextId));
+          if (nextId && !nextIsReply && !storedMessage(nextId)) {
+            await store.dispatch('messages/loadDefaultPath', {
+              messageId: edge.id,
+              up: 0,
+              down: LOAD_RADIUS,
+            });
+          } else {
+            await store.dispatch('messages/loadMessageBranchDown', {
+              messageId: edge.id,
+              depth: LOAD_RADIUS,
+            });
+          }
+        }
+        if (generation !== pageGeneration) return;
+        await store.dispatch('messages/prepareBranchPath', edge.id);
+      }
       store.commit('messages/CLEAR_BRANCH_CLIP', { messageId: edge.id, side });
       if (generation !== pageGeneration) return;
       await renderThread(true, true);

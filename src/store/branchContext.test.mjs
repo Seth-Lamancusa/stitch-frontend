@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {
   activeContextWalk,
+  boundaryClipHiddenId,
   branchRowKey,
   chooseBranchChild,
   clipDisplayedBranch,
@@ -113,5 +114,13 @@ assert.deepEqual(
   ]).map(message => message.id),
   ['b', 'c']
 );
+
+assert.equal(boundaryClipHiddenId({ id: 't', parent_id: 'p1' }, 'above'), 'p1');
+assert.equal(boundaryClipHiddenId({ id: 't', default_incoming: 'sp1', parent_id: 'p1' }, 'above'), 'sp1');
+assert.equal(boundaryClipHiddenId({ id: 't', parent_id: null }, 'above'), null);
+assert.equal(boundaryClipHiddenId({ id: 't', child_ids: ['r1', 'r2'] }, 'below'), 'r1');
+assert.equal(boundaryClipHiddenId({ id: 't', default_outgoing: 's1', stitch_child_ids: ['s1'] }, 'below'), 's1');
+assert.equal(boundaryClipHiddenId({ id: 't', child_ids: [], stitch_child_ids: ['s1'] }, 'below'), null);
+assert.equal(boundaryClipHiddenId({ id: 't', branch_child: 'r2', child_ids: ['r1', 'r2'] }, 'below'), 'r2');
 
 console.log('branch context ok');

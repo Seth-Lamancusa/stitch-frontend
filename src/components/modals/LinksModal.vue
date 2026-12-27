@@ -9,7 +9,7 @@ const props = defineProps({
   message: Object
 });
 
-const emit = defineEmits(['close']);
+const emit = defineEmits(['close', 'linksCreated']);
 
 const isLoading = ref(false);
 const errorMessage = ref('');
@@ -113,29 +113,44 @@ const addSelectedLinks = async () => {
     errorMessage.value = '';
     
     // Create links for each selected message
+    const direction = linkType.value;
+    const sourceMessageId = props.message.id;
+    const createdLinks = [];
     const promises = Array.from(selectedMessages.value).map(async (targetMessageId) => {
       let messageIdFrom, messageIdTo;
       
-      if (linkType.value === 'incoming') {
+      if (direction === 'incoming') {
         // For incoming links: selected message links TO current message
         messageIdFrom = targetMessageId;
-        messageIdTo = props.message.id;
-      } else if (linkType.value === 'outgoing') {
+        messageIdTo = sourceMessageId;
+      } else if (direction === 'outgoing') {
         // For outgoing links: current message links TO selected message
-        messageIdFrom = props.message.id;
+        messageIdFrom = sourceMessageId;
         messageIdTo = targetMessageId;
       }
       
       // Call the create link API (we'll need to implement this)
-      return await store.dispatch('messages/createLink', {
+      const ok = await store.dispatch('messages/createLink', {
         messageIdFrom,
         messageIdTo
       });
+      if (ok) {
+        createdLinks.push({ messageIdFrom, messageIdTo });
+      }
+      return ok;
     });
     
     // Wait for all links to be created
     const results = await Promise.all(promises);
     
+    if (createdLinks.length > 0) {
+      emit('linksCreated', {
+        direction,
+        sourceMessageId,
+        links: createdLinks,
+      });
+    }
+
     // Check if all succeeded
     const failedCount = results.filter(result => !result).length;
     if (failedCount > 0) {

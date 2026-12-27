@@ -160,6 +160,21 @@ export function clipDisplayedBranch(messages) {
   return list.slice(start, end);
 }
 
+// Hidden neighbor id for clipping a single message just attached at the top or
+// bottom of the visible branch. Returns null when nothing continues on that side.
+export function boundaryClipHiddenId(message, side) {
+  if (!message) return null;
+  if (side === 'above') {
+    return resolvedBranchParent(message) || null;
+  }
+  if (side === 'below') {
+    return visibleOutgoingId(message)
+      || (message.child_ids || []).find(id => id != null && id !== '')
+      || null;
+  }
+  return null;
+}
+
 // Ids to show while a context view is active. Null means follow the successor orbit.
 export function activeContextWalk(contextView) {
   if (!contextView || !Array.isArray(contextView.ids) || contextView.ids.length === 0) return null;
