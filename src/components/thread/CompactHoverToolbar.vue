@@ -1,46 +1,53 @@
 <template>
+  <Transition name="typing-pill">
+    <div
+      v-if="showTyping"
+      class="compact-typing-pill"
+      @click.stop
+    >
+      <p class="toolbar-typing-cue" aria-live="polite">{{ typingLabel }}</p>
+    </div>
+  </Transition>
+
   <div
     ref="toolbarRef"
     class="compact-hover-toolbar"
-    :class="{ 'is-visible': visible, 'is-typing': showTyping }"
+    :class="{ 'is-visible': visible }"
     @click.stop
   >
-    <p v-if="showTyping" class="toolbar-typing-cue" aria-live="polite">{{ typingLabel }}</p>
-    <template v-else>
-      <span class="compact-reply-count" title="Replies">{{ replyCount }} 💬</span>
+    <span class="compact-reply-count" title="Replies">{{ replyCount }} 💬</span>
 
+    <CompactActionButton
+      v-for="action in primaryActions"
+      :key="action.id"
+      :action="action"
+      :show-text="false"
+    />
+
+    <div v-if="moreActions.length" ref="moreWrapRef" class="more-wrap">
+      <button
+        type="button"
+        class="compact-action-button more-button"
+        :class="{ active: moreOpen }"
+        title="More actions"
+        @click.stop="toggleMore"
+      >
+        <span class="action-emoji">⋯</span>
+      </button>
+    </div>
+
+    <div
+      v-if="moreOpen"
+      ref="moreMenuRef"
+      class="more-menu"
+      :class="menuSide"
+    >
       <CompactActionButton
-        v-for="action in primaryActions"
+        v-for="action in moreActions"
         :key="action.id"
         :action="action"
-        :show-text="false"
       />
-
-      <div v-if="moreActions.length" ref="moreWrapRef" class="more-wrap">
-        <button
-          type="button"
-          class="compact-action-button more-button"
-          :class="{ active: moreOpen }"
-          title="More actions"
-          @click.stop="toggleMore"
-        >
-          <span class="action-emoji">⋯</span>
-        </button>
-      </div>
-
-      <div
-        v-if="moreOpen"
-        ref="moreMenuRef"
-        class="more-menu"
-        :class="menuSide"
-      >
-        <CompactActionButton
-          v-for="action in moreActions"
-          :key="action.id"
-          :action="action"
-        />
-      </div>
-    </template>
+    </div>
   </div>
 </template>
 
@@ -155,7 +162,8 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.compact-hover-toolbar {
+.compact-hover-toolbar,
+.compact-typing-pill {
   position: absolute;
   right: 8px;
   bottom: -8px;
@@ -168,15 +176,33 @@ onBeforeUnmount(() => {
   border: 1px solid var(--color-border);
   border-radius: 8px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+}
+
+.compact-hover-toolbar {
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.18s ease;
 }
 
-.compact-hover-toolbar.is-visible,
-.compact-hover-toolbar.is-typing {
+.compact-hover-toolbar.is-visible {
   opacity: 1;
   pointer-events: auto;
+}
+
+.compact-typing-pill {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.typing-pill-enter-active,
+.typing-pill-leave-active {
+  transition: opacity 0.18s ease;
+}
+
+.typing-pill-enter-from,
+.typing-pill-leave-to {
+  opacity: 0;
+  pointer-events: none;
 }
 
 .toolbar-typing-cue {
@@ -199,13 +225,9 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 768px) {
+  .compact-typing-pill,
   .toolbar-typing-cue {
     display: none;
-  }
-
-  .compact-hover-toolbar.is-typing:not(.is-visible) {
-    opacity: 0;
-    pointer-events: none;
   }
 }
 

@@ -57,13 +57,18 @@ function canAll(permissions) {
 }
 
 async function restoreSession() {
+  const prevStatus = state.status
   state.status = state.authReady ? 'refreshing' : 'bootstrapping'
   try {
     const session = await authClient.restoreSession()
     applySession(session)
     return state.status === 'authenticated'
   } catch (e) {
-    applySession(anonymousState())
+    if (prevStatus === 'authenticated') {
+      state.status = 'authenticated'
+    } else {
+      applySession(anonymousState())
+    }
     throw e
   }
 }
@@ -119,10 +124,18 @@ async function actAsSelf() {
 }
 
 async function refresh() {
+  const prevStatus = state.status
   state.status = 'refreshing'
-  const session = await authClient.refresh()
-  applySession(session)
-  return session
+  try {
+    const session = await authClient.refresh()
+    applySession(session)
+    return session
+  } catch (e) {
+    if (prevStatus === 'authenticated') {
+      state.status = 'authenticated'
+    }
+    throw e
+  }
 }
 
 function setProfile(profile) {

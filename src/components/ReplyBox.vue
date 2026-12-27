@@ -726,7 +726,7 @@ const focusTextarea = () => {
   }, delay);
 };
 
-const TYPING_HEARTBEAT_MS = 7000
+const TYPING_HEARTBEAT_MS = 3000
 let typingTargetId = null
 let typingTimer = null
 

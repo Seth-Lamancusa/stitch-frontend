@@ -249,6 +249,9 @@ const WebSocketService = {
       this.scheduleReconnect();
     } catch (e) {
       this.error('Error during restore-and-reconnect:', e);
+      if (this.isAuthenticated() && this.isOnline) {
+        this.scheduleReconnect();
+      }
     } finally {
       this.sessionRestoreInProgress = false;
       this.lastSessionRestore = Date.now();
