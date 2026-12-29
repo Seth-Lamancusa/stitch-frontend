@@ -211,7 +211,7 @@ function idList(value) {
 // The one outgoing message to keep walking. default_outgoing wins whether the
 // edge is a reply or a stitch. Otherwise the last reply, using reply_order the
 // same way the thread does, then the latest reply. child_ids arrive oldest first.
-// A stitch is the fallback only when there is no reply.
+// Stitches that are not default_outgoing are not followed inside annotation boxes.
 export function continuationId(message) {
   if (!message) return null
   const childIds = idList(message.child_ids)
@@ -239,16 +239,7 @@ export function continuationId(message) {
     return replies[replies.length - 1]
   }
 
-  if (childIds.length > 0) return childIds[childIds.length - 1]
-  if (order.length > 0) {
-    const orderIndex = new Map(order.map((id, index) => [String(id), index]))
-    const orderedStitches = stitchIds.filter((id) => orderIndex.has(String(id)))
-    if (orderedStitches.length > 0) {
-      orderedStitches.sort((a, b) => orderIndex.get(String(a)) - orderIndex.get(String(b)))
-      return orderedStitches[orderedStitches.length - 1]
-    }
-  }
-  return stitchIds.length > 0 ? stitchIds[stitchIds.length - 1] : null
+  return childIds.length > 0 ? childIds[childIds.length - 1] : null
 }
 
 // Messages along the default path, not including the start. Stops at a cycle,

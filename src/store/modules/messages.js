@@ -397,6 +397,16 @@ export default {
       state.messages[hostId] = { ...host, annotations: [...annotations, ref] };
     },
 
+    SET_HOST_PART_IDS(state, { hostId, partIds, parts }) {
+      const host = state.messages[hostId];
+      if (!host || !Array.isArray(partIds) || partIds.length === 0) return;
+      const next = { ...host, part_ids: partIds };
+      if (Array.isArray(parts) && parts.length > 0 && (!Array.isArray(host.parts) || host.parts.length === 0)) {
+        next.parts = parts;
+      }
+      state.messages[hostId] = next;
+    },
+
     MARK_ANNOTATION_UNAVAILABLE(state, id) {
       if (!id) return;
       state.unavailableAnnotationIds = { ...state.unavailableAnnotationIds, [id]: true };
@@ -2426,6 +2436,27 @@ export default {
           id: message.id,
           part: Number.isInteger(part) ? part : null
         });
+        if (Number.isInteger(partIndex)) {
+          const host = state.messages[targetId];
+          const expectedCount = Array.isArray(host?.parts) && host.parts.length > 0 ? host.parts.length : 1;
+          const hasAllParts = Array.isArray(host?.part_ids)
+            && host.part_ids.length >= expectedCount
+            && host.part_ids.slice(0, expectedCount).every((id) => typeof id === 'string' && id);
+          if (!hasAllParts) {
+            try {
+              const refreshedHost = await MessageService.getMessage(targetId);
+              if (refreshedHost?.id && Array.isArray(refreshedHost.part_ids) && refreshedHost.part_ids.length > 0) {
+                commit('SET_HOST_PART_IDS', {
+                  hostId: targetId,
+                  partIds: refreshedHost.part_ids,
+                  parts: refreshedHost.parts,
+                });
+              }
+            } catch (refreshError) {
+              console.warn('[messages] failed to refresh host part_ids after annotation', targetId, refreshError);
+            }
+          }
+        }
         return message;
       } catch (error) {
         const detail = error?.response?.data?.detail || error?.response?.data?.error;

@@ -144,7 +144,7 @@ test('continuation prefers default_outgoing over a later reply, including a stit
   }), 'reply-new')
 })
 
-test('continuation falls back to the last ordered reply, then the latest reply', () => {
+test('continuation falls back to the last ordered reply, then the latest reply, and ignores non-default stitches', () => {
   assert.equal(continuationId({
     child_ids: ['older', 'newer'],
     reply_order: ['older']
@@ -155,8 +155,8 @@ test('continuation falls back to the last ordered reply, then the latest reply',
   assert.equal(continuationId({
     stitch_child_ids: ['s1', 's2'],
     reply_order: ['s1']
-  }), 's1')
-  assert.equal(continuationId({ stitch_child_ids: ['s1', 's2'] }), 's2')
+  }), null)
+  assert.equal(continuationId({ stitch_child_ids: ['s1', 's2'] }), null)
   assert.equal(continuationId({ child_ids: [] }), null)
 })
 
