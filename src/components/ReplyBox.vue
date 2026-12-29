@@ -2987,6 +2987,7 @@ defineExpose({
   padding: 13px 10px 10px;
   white-space: pre-wrap;
   overflow-wrap: break-word;
+  overflow: hidden;
   pointer-events: none;
   color: transparent;
   font-family: inherit;
