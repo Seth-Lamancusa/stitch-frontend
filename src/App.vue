@@ -11,9 +11,11 @@ import ReportMessageModal from './components/modals/ReportMessageModal.vue';
 import PersistentErrorBar from './components/PersistentErrorBar.vue';
 import ToastBanner from './components/ToastBanner.vue';
 import WebSocketService from '@/services/ws/WebSocketService';
+import { useKonamiEgg } from '@/composables/useKonamiEgg';
 
 const router = useRouter();
 const ready = ref(false);
+useKonamiEgg();
 
 // More robust height calculation for the entire app
 const setAppHeight = () => {
