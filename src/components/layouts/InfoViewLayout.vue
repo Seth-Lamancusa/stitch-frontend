@@ -133,10 +133,12 @@ const resetStyles = () => {
   document.documentElement.style.height = 'auto';
   document.documentElement.style.overflow = 'auto';
   document.documentElement.style.position = 'static';
+  document.documentElement.style.touchAction = 'auto';
   document.body.style.height = 'auto';
   document.body.style.overflow = 'auto';
   document.body.style.position = 'static';
   document.body.style.overscrollBehavior = 'auto';
+  document.body.style.touchAction = 'auto';
   
   // Get app container and reset its styles
   const appElement = document.getElementById('app');
@@ -144,6 +146,7 @@ const resetStyles = () => {
     appElement.style.height = 'auto';
     appElement.style.overflow = 'visible';
     appElement.style.display = 'block';
+    appElement.style.touchAction = 'auto';
   }
 };
 
@@ -158,6 +161,13 @@ onMounted(() => {
 onBeforeUnmount(() => {
   // Remove event listeners when component is unmounted
   window.removeEventListener('resize', resetStyles);
+  // Restore mobile touch-action rules when leaving info pages for the app
+  document.documentElement.style.touchAction = '';
+  document.body.style.touchAction = '';
+  const appElement = document.getElementById('app');
+  if (appElement) {
+    appElement.style.touchAction = '';
+  }
 });
 </script>
 

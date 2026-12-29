@@ -313,6 +313,19 @@ h6 { font-size: var(--font-size-xs); }
     --font-size-xl: 1.2rem;    /* 19.2px */
     --font-size-xxl: 1.4rem;   /* 22.4px */
   }
+
+  /* Prevent iOS Safari auto-zoom on focus (< 16px triggers page zoom) */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]),
+  textarea,
+  select {
+    font-size: 16px;
+  }
+
+  button,
+  a,
+  [role="button"] {
+    -webkit-tap-highlight-color: transparent;
+  }
 }
 
 @media (max-width: 480px) {

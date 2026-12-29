@@ -256,8 +256,9 @@ input { padding: 8px 10px; border: 1px solid var(--color-border); border-radius:
 .hint { color: var(--color-text-secondary); margin-top: var(--space-xs); font-size: var(--font-size-xs); }
 
 @media (max-width: 768px) {
-  .modal-container { width: 95%; max-height: 80vh; }
+  .modal-container { width: 95%; max-height: 80vh; max-height: 80dvh; }
   .modal-content { padding: var(--space-md); }
+  input { font-size: 16px; }
 }
 </style>
 

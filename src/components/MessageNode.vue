@@ -3527,7 +3527,7 @@ export default {
   }
 
   /* A pan-y ancestor blocks horizontal scrolling of anything inside it. */
-  .message-content:has(.fc-table-scroll) {
+  .message-content:has(.fc-table-scroll, pre, .katex-display, .mermaid-diagram) {
     touch-action: pan-x pan-y;
   }
   
@@ -3789,6 +3789,7 @@ export default {
     backdrop-filter: blur(10px);
     z-index: 100; /* High z-index to appear above other message nodes */
     max-height: calc(100vh - 60px); /* Prevent overflow beyond viewport */
+    max-height: calc(100dvh - 60px);
     overflow-y: auto;
     
     /* Hide by default */
@@ -3810,6 +3811,7 @@ export default {
     bottom: auto;
     top: 46px; /* Position below the menu button */
     max-height: calc(100vh - 60px); /* Ensure it doesn't overflow bottom either */
+    max-height: calc(100dvh - 60px);
   }
   
   /* Floating Action Bar Buttons */

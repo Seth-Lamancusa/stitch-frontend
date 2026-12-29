@@ -289,8 +289,13 @@ table {
 }
 
 @media (max-width: 768px) {
-  .formatted-content .fc-table-scroll {
+  .formatted-content .fc-table-scroll,
+  .formatted-content pre,
+  .formatted-content .katex-display,
+  .formatted-content .mermaid-diagram {
     touch-action: pan-x pan-y;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
   }
 
   .formatted-content .fc-table-scroll table {
