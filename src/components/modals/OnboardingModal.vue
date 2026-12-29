@@ -170,10 +170,8 @@ import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useStore } from 'vuex';
 import { useRoute } from 'vue-router';
 import MessageNode from '../MessageNode.vue';
-import { appUrl } from '../../config/appConfig.js';
+import { appUrl, FEEDBACK_MESSAGE_ID } from '../../config/appConfig.js';
 import { isMobileDisclaimerPending, MOBILE_DISCLAIMER_ACCEPTED_EVENT } from '../../utils/mobileDisclaimer.js';
-
-import { FEEDBACK_MESSAGE_ID } from '../../config/appConfig.js';
 
 const ONBOARDING_STORAGE_KEY = 'stitch_onboarding_completed_v1';
 const THEME_STORAGE_KEY = 'stitch_theme';
