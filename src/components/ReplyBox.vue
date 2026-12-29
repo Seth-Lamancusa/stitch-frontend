@@ -28,6 +28,7 @@
       @touchstart="handleTouchStart"
       @touchmove="handleTouchMove"
       @touchend="handleTouchEnd"
+      @touchcancel="handleTouchEnd"
     >
       
       <!-- Header row -->
@@ -848,6 +849,15 @@ const skipDragFromControl = ref(false);
 const suppressOutsideClose = ref(false);
 
 const handleTouchStart = (event) => {
+  // Ignore multi-touch gestures so two-finger touches never drag the sheet
+  if (!event.touches || event.touches.length !== 1) {
+    if (isDragging.value && replySheet.value) {
+      replySheet.value.style.transform = '';
+    }
+    isDragging.value = false;
+    dragDistance.value = 0;
+    return;
+  }
   // Ignore drag gestures that originate from controls like visibility toggle
   try {
     const target = event.target;
@@ -866,6 +876,14 @@ const handleTouchStart = (event) => {
 
 const handleTouchMove = (event) => {
   if (skipDragFromControl.value) {
+    return;
+  }
+  if (!event.touches || event.touches.length !== 1) {
+    if (isDragging.value && replySheet.value) {
+      replySheet.value.style.transform = '';
+    }
+    isDragging.value = false;
+    dragDistance.value = 0;
     return;
   }
   if (!isDragging.value) {
@@ -2482,7 +2500,7 @@ const pinComposerToKeyboard = () => {
     const anchor = replyAnchor.value;
     const mobile = typeof window !== 'undefined' && window.innerWidth <= 768;
     const vv = typeof window !== 'undefined' ? window.visualViewport : null;
-    if (!anchor || !mobile || !vv) {
+    if (!anchor || !mobile || !vv || (vv.scale && vv.scale > 1.01)) {
       keyboardShift.value = 0;
       isKeyboardVisible.value = false;
       keyboardHeight.value = 0;
@@ -3317,6 +3335,7 @@ defineExpose({
   .reply-sheet-anchor {
     left: 12px;
     right: 12px;
+    touch-action: pan-x pan-y;
   }
   
   /* Mobile optimizations - compact, scrollable, keyboard-aware */
@@ -3330,6 +3349,7 @@ defineExpose({
     overflow-y: auto;
     -webkit-overflow-scrolling: touch; /* Smooth momentum scroll on iOS */
     overscroll-behavior: contain; /* Prevent scroll chaining to parent */
+    touch-action: pan-x pan-y;
   }
 
   /* When keyboard is raised, allow more content visible */
@@ -3344,13 +3364,15 @@ defineExpose({
     align-items: center;
     flex-shrink: 0; /* Don't shrink toolbar when scrolling */
   }
-
+  
   .toolbar-left {
     display: flex;
     flex-wrap: nowrap;
     gap: 6px;
     width: 100%;
     overflow-x: auto;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
     scrollbar-width: none;
     align-items: center;
   }
@@ -3647,6 +3669,14 @@ defineExpose({
     width: 28px;
     height: 28px;
     font-size: 18px;
+  }
+
+  /* Keep inputs >= 16px on mobile to prevent iOS Safari focus auto-zoom,
+     and keep .reply-overlay font-size identical to .reply-sheet__textarea. */
+  .reply-sheet__textarea,
+  .reply-overlay,
+  .reply-sheet__subject-input {
+    font-size: 16px;
   }
 }
 

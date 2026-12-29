@@ -27,6 +27,7 @@ const activityHandler = () => {
 
 onMounted(async () => {
   window.addEventListener('resize', setAppHeight);
+  window.addEventListener('orientationchange', setAppHeight);
   setAppHeight();
   window.addEventListener('mousemove', activityHandler);
   window.addEventListener('keydown', activityHandler);
@@ -40,6 +41,7 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   window.removeEventListener('resize', setAppHeight);
+  window.removeEventListener('orientationchange', setAppHeight);
   window.removeEventListener('mousemove', activityHandler);
   window.removeEventListener('keydown', activityHandler);
   window.removeEventListener('click', activityHandler);
@@ -73,6 +75,7 @@ onBeforeUnmount(() => {
 /* Base application styles */
 :root {
   --app-height: 100vh;
+  --app-height: 100dvh;
 }
 
 html {
@@ -91,6 +94,14 @@ html, body {
   position: fixed;
   width: 100%;
   overscroll-behavior: none;
+}
+
+@media (max-width: 768px) {
+  /* Keep full-width mobile app UI static (no accidental pinch/double-tap zoom)
+     while still allowing horizontal scrolling inside overflow-x: auto children. */
+  html, body, #app {
+    touch-action: pan-x pan-y;
+  }
 }
 
 body {

@@ -316,6 +316,9 @@ onMounted(() => {
 .input-wrapper.valid { border-color: var(--color-success); }
 .input-wrapper.invalid { border-color: var(--color-error); }
 .tag-input { width: 100%; padding: 10px 36px 10px 12px; border: none; background: transparent; color: var(--color-text); font-size: var(--font-size-sm); outline: none; }
+@media (max-width: 768px) {
+  .tag-input { font-size: 16px; }
+}
 .valid-indicator, .invalid-indicator { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); font-weight: bold; }
 .valid-indicator { color: var(--color-success); }
 .invalid-indicator { color: var(--color-error); }

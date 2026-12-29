@@ -72,9 +72,10 @@ export function getKeyboardHeight() {
   
   // Use visualViewport API (best cross-platform support)
   if (window.visualViewport) {
-    const viewportHeight = window.visualViewport.height;
-    const windowHeight = window.innerHeight;
-    const diff = windowHeight - viewportHeight;
+    const vv = window.visualViewport;
+    // Ignore visualViewport shrinkage caused by browser pinch/accessibility zoom
+    if (vv.scale && vv.scale > 1.01) return 0;
+    const diff = window.innerHeight - (vv.height + vv.offsetTop);
     
     // Only consider it a keyboard if diff > 150px (avoid false positives)
     return diff > 150 ? diff : 0;

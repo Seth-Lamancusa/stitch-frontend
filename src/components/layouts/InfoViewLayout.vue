@@ -133,10 +133,12 @@ const resetStyles = () => {
   document.documentElement.style.height = 'auto';
   document.documentElement.style.overflow = 'auto';
   document.documentElement.style.position = 'static';
+  document.documentElement.style.touchAction = 'auto';
   document.body.style.height = 'auto';
   document.body.style.overflow = 'auto';
   document.body.style.position = 'static';
   document.body.style.overscrollBehavior = 'auto';
+  document.body.style.touchAction = 'auto';
   
   // Get app container and reset its styles
   const appElement = document.getElementById('app');
