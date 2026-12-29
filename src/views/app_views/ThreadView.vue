@@ -117,6 +117,8 @@
                 :message="row.message"
                 :active-parent-id="row.index > 0 ? displayedMessages[row.index - 1].id : null"
                 :show-link-switcher="showOriginSwitcherAt(row.index)"
+                :max-part-index="hostContinuationAt(row.index)?.maxPartIndex ?? null"
+                :suppress-annotation-id="hostContinuationAt(row.index)?.annotationId ?? null"
                 :displayMode="'full'"
                 :compact="compactThread"
                 :selectable="true"
@@ -305,6 +307,7 @@ import LoginButton from '@buttons/LoginButton.vue'
 import { useCompactThread } from '../../composables/useCompactThread.js';
 import { dismissMobileKeyboard } from '../../utils/mobileKeyboard.js';
 import { contentText, getAuthorDisplayName, getAuthorUserTag } from '../../utils/messageCompat.js';
+import { hostAnnotationContinuation } from '../../utils/annotations.js';
 import { activeContextWalk, boundaryClipHiddenId, branchRowKey, continuationIds, earlierParentIds, missingVisibleHop, resolvedBranchParent, uniqueIds, visibleOutgoingId } from '../../store/branchContext.js';
 import { messageUrl } from '../../config/appConfig.js';
 import { dismissPersistentError, reportError } from '../../utils/userErrors.js';
@@ -587,6 +590,13 @@ function expandFunctionGroupsContaining(id) {
 
 const contextWalkActive = computed(() => !!activeContextWalk(store.state.messages.contextView));
 
+function hostContinuationAt(index) {
+  if (contextWalkActive.value) return null;
+  const messages = displayedMessages.value;
+  if (index < 0 || index + 1 >= messages.length) return null;
+  return hostAnnotationContinuation(messages[index], messages[index + 1]);
+}
+
 const rootMessage = computed(() => {
   if (displayedMessages.value.length === 0) return null;
   return displayedMessages.value[0];
@@ -749,7 +759,25 @@ const ensureCorrectScroll = async () => {
 };
 
 const backToList = async () => {
-
+  const entry = await store.dispatch('navigation/popThreadBackEntry');
+  if (entry?.path) {
+    if (entry.contextView) {
+      store.commit('messages/SET_CONTEXT_VIEW', entry.contextView);
+    } else {
+      store.commit('messages/CLEAR_CONTEXT_VIEW');
+    }
+    if (Array.isArray(entry.openAnnotationIds) && entry.openAnnotationIds.length > 0) {
+      store.commit('navigation/SET_PENDING_OPEN_ANNOTATION_IDS', entry.openAnnotationIds);
+    } else {
+      store.commit('navigation/CLEAR_PENDING_OPEN_ANNOTATION_IDS');
+    }
+    if (entry.path === route.fullPath) {
+      await loadInitialContent(messageId.value, 'route');
+    } else {
+      await router.push(entry.path);
+    }
+    return;
+  }
 
   // Get the previous route
   const prevRoute = store.getters['navigation/previousRoute'];
@@ -1210,6 +1238,11 @@ const loadInitialContent = async (targetMessageId, reason = 'mount') => {
       });
     }
 
+    if (!store.state.messages.contextView) {
+      store.commit('messages/CLEAR_ANNOTATION_BRANCH_CHILD', targetMessageId);
+      await store.dispatch('messages/ensureAnnotationAncestors', targetMessageId);
+    }
+
     await nextTick();
     await store.dispatch('messages/prepareBranchPath', targetMessageId);
 
@@ -1235,6 +1268,16 @@ const loadInitialContent = async (targetMessageId, reason = 'mount') => {
       dismissPersistentError(store);
     }
     console.log('[ThreadView] load\n' + formatLoadReport(trace));
+
+    // Restore any annotations that should be open when returning to this view,
+    // after the old DOM has unmounted during isLoadingThread = true.
+    const pendingOpen = store.getters['navigation/pendingOpenAnnotationIds'];
+    if (Array.isArray(pendingOpen) && pendingOpen.length > 0) {
+      store.commit('navigation/CLEAR_PENDING_OPEN_ANNOTATION_IDS');
+      for (const id of pendingOpen) {
+        store.commit('messages/SET_ANNOTATION_OPEN', { id, open: true });
+      }
+    }
 
     // Stamp before the first await so a visibility event during scroll setup
     // does not start a second walk of a thread that just loaded.

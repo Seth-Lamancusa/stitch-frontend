@@ -313,6 +313,7 @@ import { continuationChain, continuationId, displayParts, previewLine } from '..
 import { conversationSpineRows, functionLabel, isFunctionMessage } from '../utils/functionMessage.js'
 import { typingLabel } from '../utils/typingCues.js'
 import { dismissMobileKeyboard } from '../utils/mobileKeyboard.js'
+import { captureThreadSnapshot } from '../utils/threadNavigation.js'
 
 const CHAIN_LIMIT = 100
 
@@ -586,12 +587,20 @@ function toggle() {
 async function openInThread(message) {
   const id = message?.id
   if (!id) return
+  const currentRoute = router.currentRoute.value
+  const currentId = currentRoute.params?.id
+  if (String(currentId) === String(id)) return
+  const fromSnapshot = captureThreadSnapshot({
+    path: currentRoute.fullPath,
+    contextView: store.state.messages.contextView,
+    openAnnotationIds: store.state.messages.openAnnotationIds,
+    extraOpenAnnotationId: props.annotationId,
+    historyPosition: typeof window !== 'undefined' ? window.history.state?.position : null
+  })
   try {
-    const result = await store.dispatch('messages/viewAnnotationLine', id)
-    const anchor = result?.anchorId || id
-    if (String(router.currentRoute.value.params?.id) !== String(anchor)) {
-      await router.push(`/messages/${anchor}`)
-    }
+    store.commit('messages/CLEAR_CONTEXT_VIEW')
+    if (fromSnapshot) store.dispatch('navigation/pushThreadBackEntry', fromSnapshot)
+    await router.push(`/messages/${id}`)
   } catch (error) {
     console.error('[annotation] open in thread failed', error)
   }

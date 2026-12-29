@@ -13,6 +13,7 @@ import {
   clipDisplayedBranch,
   contextWalkIds,
   explicitDefaultOutgoing,
+  missingVisibleHop,
   resolvedBranchParent,
   uniqueIds,
 } from '../branchContext.js'
@@ -566,6 +567,22 @@ export default {
         branch_child: childId
       };
     },
+    CLEAR_ANNOTATION_BRANCH_CHILD(state, messageId) {
+      const message = state.messages[messageId] || state.messages[String(messageId)];
+      if (!message || !message.branch_child) return;
+      const child = state.messages[message.branch_child] || state.messages[String(message.branch_child)];
+      if (!child) return;
+      const isDirectAnnotation = String(child.annotation_id || '') === String(child.id)
+        && String(child.host_id || '') === String(message.id);
+      if (!isDirectAnnotation) return;
+      const isReplyChild = Array.isArray(message.child_ids)
+        && message.child_ids.some(id => sameId(id, child.id));
+      if (isReplyChild) return;
+      const next = { ...message };
+      delete next.branch_child;
+      const key = state.messages[messageId] ? messageId : String(messageId);
+      state.messages[key] = next;
+    },
     SET_BRANCH_PARENT(state, { messageId, parentId }) {
       // parentId null is an explicit upward terminus. undefined is not stored here.
       const message = state.messages[messageId];
@@ -1010,6 +1027,88 @@ export default {
       if (windowIds.length <= 1) return null;
       commit('SET_CONTEXT_VIEW', { anchorId: anchor.id, ids: windowIds });
       return { anchorId: anchor.id, windowIds };
+    },
+
+    // Walk upward from an annotation (or reply inside an annotation thread) through
+    // host_id so the host message and its ancestors are loaded and linked via
+    // SET_BRANCH_LINK. Preserves whatever upward topology the host already has on screen.
+    async ensureAnnotationAncestors({ commit, state, dispatch }, messageId) {
+      if (!messageId) return;
+      const lookup = (id) => (id == null ? null : (state.messages[id] || state.messages[String(id)] || null));
+      let cursor = lookup(messageId);
+      if (!cursor || !cursor.host_id || !cursor.annotation_id) return;
+
+      const visited = new Set();
+      while (cursor && cursor.id != null) {
+        const cursorKey = String(cursor.id);
+        if (visited.has(cursorKey)) break;
+        visited.add(cursorKey);
+
+        while (cursor.parent_id) {
+          const parentId = cursor.parent_id;
+          if (!lookup(parentId)) {
+            await dispatch('loadTraversalReport', {
+              messageId: cursor.id,
+              up_depth: LOAD_RADIUS,
+              down_depth: 0,
+              get_replies: true,
+              get_children: true,
+            });
+          }
+          const parent = lookup(parentId);
+          if (!parent || visited.has(String(parent.id))) break;
+          visited.add(String(parent.id));
+          commit('SET_BRANCH_LINK', { parentId: parent.id, childId: cursor.id });
+          cursor = parent;
+        }
+
+        const hostId = cursor.host_id;
+        if (!hostId || String(cursor.annotation_id || '') !== String(cursor.id)) break;
+        if (visited.has(String(hostId))) break;
+
+        let host = lookup(hostId);
+        if (!host) {
+          await dispatch('loadTraversalReport', {
+            messageId: hostId,
+            up_depth: LOAD_RADIUS,
+            down_depth: 0,
+            get_replies: true,
+            get_children: true,
+          });
+          host = lookup(hostId);
+        } else {
+          const hostUpId = resolvedBranchParent(host);
+          if (hostUpId && !lookup(hostUpId)) {
+            await dispatch('loadTraversalReport', {
+              messageId: hostId,
+              up_depth: LOAD_RADIUS,
+              down_depth: 0,
+              get_replies: true,
+              get_children: true,
+            });
+            host = lookup(hostId);
+          }
+        }
+        if (!host) break;
+
+        if (missingVisibleHop(host, state.messages, 'up', LOAD_RADIUS)) {
+          await dispatch('loadDefaultPath', {
+            messageId: host.id,
+            up: LOAD_RADIUS,
+            down: 0,
+          });
+          host = lookup(hostId);
+          if (!host) break;
+        }
+
+        commit('SET_BRANCH_LINK', { parentId: host.id, childId: cursor.id });
+
+        if (host.host_id && host.annotation_id) {
+          cursor = host;
+        } else {
+          break;
+        }
+      }
     },
 
     // The annotation line as a thread. Same ids a reply would send, plus the

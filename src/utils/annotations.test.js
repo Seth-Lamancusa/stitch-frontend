@@ -6,6 +6,7 @@ import {
   continuationId,
   displayParts,
   functionPartMessage,
+  hostAnnotationContinuation,
   partText,
   previewLine,
   orderAnnotationRefs,
@@ -215,4 +216,31 @@ test('visibleOnScreenMessages handles missing annotations and cycles safely', ()
   }).map((m) => m.id)
 
   assert.deepEqual(ids, ['host', 'ann'])
+})
+
+test('hostAnnotationContinuation returns part bound for part annotation and null part for whole-message annotation', () => {
+  const host = {
+    id: 'h1',
+    annotations: [
+      { id: 'a0', part: 0 },
+      { id: 'a1', part: 1 },
+      { id: 'aw' }
+    ]
+  }
+  const partAnn = { id: 'a1', annotation_id: 'a1', host_id: 'h1' }
+  const wholeAnn = { id: 'aw', annotation_id: 'aw', host_id: 'h1' }
+  const replyToAnn = { id: 'r1', annotation_id: 'a1', host_id: 'h1', parent_id: 'a1' }
+  const normalReply = { id: 'm2', parent_id: 'h1' }
+
+  assert.deepEqual(hostAnnotationContinuation(host, partAnn), {
+    annotationId: 'a1',
+    maxPartIndex: 1
+  })
+  assert.deepEqual(hostAnnotationContinuation(host, wholeAnn), {
+    annotationId: 'aw',
+    maxPartIndex: null
+  })
+  assert.equal(hostAnnotationContinuation(host, replyToAnn), null)
+  assert.equal(hostAnnotationContinuation(host, normalReply), null)
+  assert.equal(hostAnnotationContinuation(host, null), null)
 })

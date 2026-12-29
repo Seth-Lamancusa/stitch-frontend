@@ -277,6 +277,8 @@
           :can-annotate="canAnnotate"
           :pin-controls="isMobile"
           :composing-whole="composingWhole"
+          :max-part-index="maxPartIndex"
+          :suppress-annotation-id="suppressAnnotationId"
           @done-whole="composingWhole = false"
         />
         <formatted-content 
@@ -293,6 +295,7 @@
           :can-annotate="canAnnotate"
           :pin-controls="isMobile"
           :composing-whole="composingWhole"
+          :suppress-annotation-id="suppressAnnotationId"
           @done-whole="composingWhole = false"
         />
       </div>
@@ -377,6 +380,7 @@ import CompactAuthorActions from './thread/CompactAuthorActions.vue';
 import CompactHoverToolbar from './thread/CompactHoverToolbar.vue';
 import AnnotatedBody from './AnnotatedBody.vue';
 import { displayParts } from '../utils/annotations.js';
+import { captureThreadSnapshot } from '../utils/threadNavigation.js';
 import {
   compactHeaderActions,
   compactToolbarActions,
@@ -470,6 +474,14 @@ export default {
     revealMenu: {
       type: Boolean,
       default: false
+    },
+    maxPartIndex: {
+      type: Number,
+      default: null
+    },
+    suppressAnnotationId: {
+      type: String,
+      default: null
     }
   },
   
@@ -661,11 +673,23 @@ export default {
       const hostId = props.message?.host_id;
       if (!hostId) return;
       const annotationId = props.message.annotation_id;
+      const fromSnapshot = captureThreadSnapshot({
+        path: route.fullPath,
+        contextView: store.state.messages.contextView,
+        openAnnotationIds: store.state.messages.openAnnotationIds,
+        historyPosition: typeof window !== 'undefined' ? window.history.state?.position : null,
+      });
       if (annotationId) {
         store.commit('messages/SET_ANNOTATION_OPEN', { id: annotationId, open: true });
       }
       store.commit('messages/CLEAR_CONTEXT_VIEW');
       if (String(route.params.id) !== String(hostId)) {
+        if (annotationId) {
+          store.commit('navigation/SET_PENDING_OPEN_ANNOTATION_IDS', [annotationId]);
+        }
+        if (fromSnapshot) {
+          store.dispatch('navigation/pushThreadBackEntry', fromSnapshot);
+        }
         try {
           await router.push(`/messages/${hostId}`);
         } catch (error) {

@@ -197,6 +197,21 @@ export function withoutAnnotation(annotations, annotationId) {
   return annotations.filter((item) => item && item.id !== annotationId)
 }
 
+// When `nextMessage` is an annotation root directly attached to `message`,
+// return { annotationId, maxPartIndex } so the host renders only up through
+// the annotated part and suppresses the duplicate inline card for `nextMessage`.
+export function hostAnnotationContinuation(message, nextMessage) {
+  if (!message?.id || !nextMessage?.id) return null
+  if (String(nextMessage.annotation_id || '') !== String(nextMessage.id)) return null
+  if (String(nextMessage.host_id || '') !== String(message.id)) return null
+  const match = annotationRefs(message).find((ref) => String(ref.id) === String(nextMessage.id))
+  const maxPartIndex = match && Number.isInteger(match.part) ? match.part : null
+  return {
+    annotationId: String(nextMessage.id),
+    maxPartIndex,
+  }
+}
+
 export function previewLine(content, limit = 96) {
   const flat = contentText(content).replace(/\s+/g, ' ').trim()
   if (flat.length <= limit) return flat

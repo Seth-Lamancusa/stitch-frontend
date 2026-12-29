@@ -138,6 +138,8 @@ const props = defineProps({
   pinControls: { type: Boolean, default: false },
   composingWhole: { type: Boolean, default: false },
   renderParts: { type: Boolean, default: true },
+  maxPartIndex: { type: Number, default: null },
+  suppressAnnotationId: { type: String, default: null },
   depth: { type: Number, default: 0 }
 })
 
@@ -156,13 +158,28 @@ const wholeComposerRef = ref(null)
 
 const hostIsPublic = computed(() => props.message?.public === true || props.message?.public === 1)
 
-const parts = computed(() => (props.renderParts ? displayParts(props.message) : null))
+const allParts = computed(() => (props.renderParts ? displayParts(props.message) : null))
+const parts = computed(() => {
+  if (!Array.isArray(allParts.value)) return null
+  if (Number.isInteger(props.maxPartIndex) && props.maxPartIndex >= 0) {
+    return allParts.value.slice(0, props.maxPartIndex + 1)
+  }
+  return allParts.value
+})
 const showParts = computed(() => Array.isArray(parts.value) && parts.value.length > 0)
-const partRefs = computed(() => orderAnnotationRefs(
-  annotationRefs(props.message),
-  (ref) => store.getters['messages/getMessage'](ref.id)?.timestamp
-))
-const wholeRefs = computed(() => (props.depth < maxDepth ? wholeMessageRefs(partRefs.value) : []))
+const partRefs = computed(() => {
+  const ordered = orderAnnotationRefs(
+    annotationRefs(props.message),
+    (ref) => store.getters['messages/getMessage'](ref.id)?.timestamp
+  )
+  if (!props.suppressAnnotationId) return ordered
+  return ordered.filter((ref) => String(ref.id) !== String(props.suppressAnnotationId))
+})
+const wholeRefs = computed(() => {
+  if (props.depth >= maxDepth) return []
+  if (Number.isInteger(props.maxPartIndex) && props.maxPartIndex >= 0) return []
+  return wholeMessageRefs(partRefs.value)
+})
 
 const annotationIds = computed(() => partRefs.value.map((ref) => ref.id).join('\0'))
 

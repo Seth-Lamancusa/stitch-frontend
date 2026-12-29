@@ -1,4 +1,12 @@
 import { getAuthorDisplayName, getAuthorUid, getAuthorUserTag, isAuthorBot, isCurrentUserAuthor, testerFlags } from '../../utils/messageCompat.js';
+import {
+  normalizeOpenAnnotationIds,
+  popThreadBackEntry,
+  pushThreadBackEntry,
+  syncStackOnPopstate,
+} from '../../utils/threadNavigation.js';
+
+const MAX_THREAD_HISTORY_SNAPSHOTS = 50;
 
 const TAG_PATTERN = /^[A-Za-z0-9-]{1,32}$/;
 const MAX_DRAFT_TAGS = 20;
@@ -55,6 +63,9 @@ export default {
     isLoadingReplyMessage: false,
     isReplying: false,
     previousRoute: '/history', // Default to history as fallback
+    threadBackStack: [], // Stack of thread snapshots for navigating in/out of annotations
+    threadHistorySnapshots: {}, // Map of history.state.position -> thread snapshot for browser back/forward
+    pendingOpenAnnotationIds: [], // Annotation IDs to expand after ThreadView reloads
     activeTab: 'history', // Track which navigation tab is active
     // List scroll position per tab (for restoring when navigating back)
     listScrollPositions: {}, // { 'inbox': 150, 'public': 0, ... }
@@ -134,6 +145,52 @@ export default {
     
     SET_PREVIOUS_ROUTE(state, route) {
       state.previousRoute = route;
+    },
+
+    PUSH_THREAD_BACK_ENTRY(state, entry) {
+      state.threadBackStack = pushThreadBackEntry(state.threadBackStack, entry);
+      if (Number.isInteger(entry?.historyPosition)) {
+        const next = { ...state.threadHistorySnapshots, [entry.historyPosition]: entry };
+        const keys = Object.keys(next);
+        if (keys.length > MAX_THREAD_HISTORY_SNAPSHOTS) {
+          delete next[keys[0]];
+        }
+        state.threadHistorySnapshots = next;
+      }
+    },
+
+    SET_THREAD_BACK_STACK(state, stack) {
+      state.threadBackStack = Array.isArray(stack) ? stack : [];
+    },
+
+    CLEAR_THREAD_BACK_STACK(state) {
+      state.threadBackStack = [];
+    },
+
+    SYNC_THREAD_BACK_STACK_TO_POSITION(state, position) {
+      state.threadBackStack = syncStackOnPopstate(state.threadBackStack, position);
+    },
+
+    SET_THREAD_HISTORY_SNAPSHOT(state, { position, snapshot }) {
+      if (!Number.isInteger(position) || !snapshot) return;
+      const next = { ...state.threadHistorySnapshots, [position]: snapshot };
+      const keys = Object.keys(next);
+      if (keys.length > MAX_THREAD_HISTORY_SNAPSHOTS) {
+        delete next[keys[0]];
+      }
+      state.threadHistorySnapshots = next;
+    },
+
+    CLEAR_THREAD_HISTORY_SNAPSHOTS(state) {
+      state.threadHistorySnapshots = {};
+    },
+
+    SET_PENDING_OPEN_ANNOTATION_IDS(state, ids) {
+      state.pendingOpenAnnotationIds = normalizeOpenAnnotationIds(ids);
+    },
+
+    CLEAR_PENDING_OPEN_ANNOTATION_IDS(state) {
+      state.pendingOpenAnnotationIds = [];
     },
     
     SET_ACTIVE_TAB(state, tab) {
@@ -455,6 +512,12 @@ export default {
     previousRoute: state => {
       return state.previousRoute;
     },
+
+    threadBackStack: state => state.threadBackStack,
+    getThreadHistorySnapshot: state => position => (
+      Number.isInteger(position) ? state.threadHistorySnapshots[position] || null : null
+    ),
+    pendingOpenAnnotationIds: state => state.pendingOpenAnnotationIds,
     
     activeTab: state => state.activeTab,
     
@@ -638,6 +701,19 @@ export default {
     
     setPreviousRoute({ commit }, route) {
       commit('SET_PREVIOUS_ROUTE', route);
+      commit('CLEAR_THREAD_BACK_STACK');
+      commit('CLEAR_PENDING_OPEN_ANNOTATION_IDS');
+    },
+
+    pushThreadBackEntry({ commit }, entry) {
+      if (!entry?.path) return;
+      commit('PUSH_THREAD_BACK_ENTRY', entry);
+    },
+
+    popThreadBackEntry({ commit, state }) {
+      const { entry, stack } = popThreadBackEntry(state.threadBackStack);
+      commit('SET_THREAD_BACK_STACK', stack);
+      return entry;
     },
     
     saveListScrollPosition({ commit }, { tab, position }) {
@@ -698,6 +774,9 @@ export default {
       commit('CLEAR_LIST_CACHE', null);
       commit('CLEAR_LIST_SCROLL_POSITION', null);
       commit('CLEAR_SEARCH_SESSIONS');
+      commit('CLEAR_THREAD_BACK_STACK');
+      commit('CLEAR_THREAD_HISTORY_SNAPSHOTS');
+      commit('CLEAR_PENDING_OPEN_ANNOTATION_IDS');
     },
 
     setActiveTab({ commit, state }, tab) {

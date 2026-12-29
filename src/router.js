@@ -15,6 +15,7 @@ import AdminAdmissionsView from './views/app_views/AdminAdmissionsView.vue';
 import AdminReportsView from './views/app_views/AdminReportsView.vue';
 import store from './store';
 import { P } from './auth/constants.js';
+import { captureThreadSnapshot } from './utils/threadNavigation.js';
 
 import StitchPlaygroundView from './views/app_views/StitchPlaygroundView.vue';
 
@@ -191,6 +192,10 @@ const router = createRouter({
   routes
 });
 
+let lastHistoryPosition = typeof window !== 'undefined' && Number.isInteger(window.history.state?.position)
+  ? window.history.state.position
+  : null;
+
 // Navigation guard to send marketing paths to stitch.fyi
 router.beforeEach(async (to, from, next) => {
   const marketingTarget = MARKETING_REDIRECTS[to.path];
@@ -222,7 +227,68 @@ router.beforeEach(async (to, from, next) => {
     if (!anyOk) return next({ path: '/history' });
   }
 
+  // Sync thread annotation back-stack and contextView on browser back/forward
+  const currentPos = typeof window !== 'undefined' && Number.isInteger(window.history.state?.position)
+    ? window.history.state.position
+    : null;
+  const isPopstate = currentPos !== null && lastHistoryPosition !== null && currentPos !== lastHistoryPosition;
+
+  if (isPopstate && to.name === 'message') {
+    const snap = store.getters['navigation/getThreadHistorySnapshot'](currentPos);
+    if (snap) {
+      if (snap.contextView) {
+        store.commit('messages/SET_CONTEXT_VIEW', snap.contextView);
+      } else {
+        store.commit('messages/CLEAR_CONTEXT_VIEW');
+      }
+      if (Array.isArray(snap.openAnnotationIds) && snap.openAnnotationIds.length > 0) {
+        store.commit('navigation/SET_PENDING_OPEN_ANNOTATION_IDS', snap.openAnnotationIds);
+      } else {
+        store.commit('navigation/CLEAR_PENDING_OPEN_ANNOTATION_IDS');
+      }
+    }
+    if (currentPos < lastHistoryPosition) {
+      store.commit('navigation/SYNC_THREAD_BACK_STACK_TO_POSITION', currentPos);
+    } else if (currentPos > lastHistoryPosition && from.name === 'message') {
+      const fromSnap = store.getters['navigation/getThreadHistorySnapshot'](lastHistoryPosition);
+      if (fromSnap) {
+        store.commit('navigation/PUSH_THREAD_BACK_ENTRY', fromSnap);
+      }
+    }
+  }
+
   next();
+});
+
+router.afterEach((to) => {
+  const currentPos = typeof window !== 'undefined' && Number.isInteger(window.history.state?.position)
+    ? window.history.state.position
+    : null;
+  lastHistoryPosition = currentPos;
+
+  if (to.name === 'message') {
+    if (currentPos !== null) {
+      const existing = store.getters['navigation/getThreadHistorySnapshot'](currentPos);
+      if (!existing || existing.path !== to.fullPath) {
+        const pendingOpen = store.getters['navigation/pendingOpenAnnotationIds'];
+        const snapshot = captureThreadSnapshot({
+          path: to.fullPath,
+          contextView: store.state.messages.contextView,
+          openAnnotationIds: pendingOpen?.length ? pendingOpen : store.state.messages.openAnnotationIds,
+          historyPosition: currentPos,
+        });
+        if (snapshot) {
+          store.commit('navigation/SET_THREAD_HISTORY_SNAPSHOT', {
+            position: currentPos,
+            snapshot,
+          });
+        }
+      }
+    }
+  } else if (to.name !== 'graph-view') {
+    store.commit('navigation/CLEAR_THREAD_BACK_STACK');
+    store.commit('navigation/CLEAR_PENDING_OPEN_ANNOTATION_IDS');
+  }
 });
 
 export default router; 
