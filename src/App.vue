@@ -21,13 +21,29 @@ const setAppHeight = () => {
   doc.style.setProperty('--app-height', `${window.innerHeight}px`);
 };
 
+let orientationRaf = 0;
+let orientationTimer = null;
+const handleOrientationChange = () => {
+  setAppHeight();
+  if (orientationRaf) cancelAnimationFrame(orientationRaf);
+  orientationRaf = requestAnimationFrame(() => {
+    orientationRaf = 0;
+    setAppHeight();
+  });
+  if (orientationTimer) clearTimeout(orientationTimer);
+  orientationTimer = setTimeout(() => {
+    orientationTimer = null;
+    setAppHeight();
+  }, 150);
+};
+
 const activityHandler = () => {
   WebSocketService.maybeActivityReconnect();
 };
 
 onMounted(async () => {
   window.addEventListener('resize', setAppHeight);
-  window.addEventListener('orientationchange', setAppHeight);
+  window.addEventListener('orientationchange', handleOrientationChange);
   setAppHeight();
   window.addEventListener('mousemove', activityHandler);
   window.addEventListener('keydown', activityHandler);
@@ -41,7 +57,9 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   window.removeEventListener('resize', setAppHeight);
-  window.removeEventListener('orientationchange', setAppHeight);
+  window.removeEventListener('orientationchange', handleOrientationChange);
+  if (orientationRaf) cancelAnimationFrame(orientationRaf);
+  if (orientationTimer) clearTimeout(orientationTimer);
   window.removeEventListener('mousemove', activityHandler);
   window.removeEventListener('keydown', activityHandler);
   window.removeEventListener('click', activityHandler);

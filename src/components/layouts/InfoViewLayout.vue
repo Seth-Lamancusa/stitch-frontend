@@ -146,6 +146,7 @@ const resetStyles = () => {
     appElement.style.height = 'auto';
     appElement.style.overflow = 'visible';
     appElement.style.display = 'block';
+    appElement.style.touchAction = 'auto';
   }
 };
 
@@ -160,6 +161,13 @@ onMounted(() => {
 onBeforeUnmount(() => {
   // Remove event listeners when component is unmounted
   window.removeEventListener('resize', resetStyles);
+  // Restore mobile touch-action rules when leaving info pages for the app
+  document.documentElement.style.touchAction = '';
+  document.body.style.touchAction = '';
+  const appElement = document.getElementById('app');
+  if (appElement) {
+    appElement.style.touchAction = '';
+  }
 });
 </script>
 

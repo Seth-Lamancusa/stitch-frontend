@@ -28,7 +28,7 @@
       @touchstart="handleTouchStart"
       @touchmove="handleTouchMove"
       @touchend="handleTouchEnd"
-      @touchcancel="handleTouchEnd"
+      @touchcancel="handleTouchCancel"
     >
       
       <!-- Header row -->
@@ -200,11 +200,11 @@
           <div class="mobile-recipients-list">
             <span 
               v-for="r in recipients.slice(0, 3)" 
-              :key="r.uid" 
+              :key="typeof r === 'string' ? r : (r.uid || r.user_tag)" 
               class="mobile-recipient-chip"
-              :class="{ 'mobile-recipient-chip--bot': r.is_bot }"
+              :class="{ 'mobile-recipient-chip--bot': typeof r === 'object' && r && r.is_bot }"
             >
-              {{ r.display_name || r.user_tag }}
+              {{ typeof r === 'string' ? r : (r.display_name || r.user_tag) }}
             </span>
             <span v-if="recipients.length > 3" class="mobile-recipients-more">
               +{{ recipients.length - 3 }}
@@ -832,6 +832,7 @@ const hideBottomSheet = () => {
   isKeyboardVisible.value = false;
   keyboardShift.value = 0;
   keyboardHeight.value = 0;
+  showMdControls.value = false;
 
   if (isReplying.value) {
     isReplyBoxClosing.value = true;
@@ -924,6 +925,15 @@ const handleTouchEnd = () => {
     }
   }
   
+  isDragging.value = false;
+  dragDistance.value = 0;
+};
+
+const handleTouchCancel = () => {
+  if (replySheet.value) {
+    replySheet.value.style.transform = '';
+  }
+  skipDragFromControl.value = false;
   isDragging.value = false;
   dragDistance.value = 0;
 };
@@ -3131,9 +3141,7 @@ defineExpose({
   justify-content: flex-start;
   flex-wrap: wrap;
   gap: 18px;
-  margin-top: 8px;
-  margin-bottom: 14px;
-  padding: 0 4px;
+  order: 1;
 }
 
 .content-char-count {
@@ -3199,15 +3207,20 @@ defineExpose({
 /* Markdown controls wrapper for mobile discover toggle */
 .md-controls-wrapper {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 18px;
   margin-top: 8px;
   margin-bottom: 14px;
   padding: 0 4px;
 }
 
 .md-controls-row {
-  display: none; /* Hidden on desktop, shown on mobile */
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+  order: 2;
 }
 
 .md-discover-btn {
@@ -3352,9 +3365,9 @@ defineExpose({
     touch-action: pan-x pan-y;
   }
 
-  /* When keyboard is raised, allow more content visible */
+  /* When keyboard is raised, trust visualViewport-based --stitch-composer-max */
   .reply-sheet--raised {
-    max-height: min(40dvh, var(--stitch-composer-max, 40dvh));
+    max-height: var(--stitch-composer-max, 50dvh);
   }
 
   .reply-sheet__toolbar {
@@ -3492,6 +3505,8 @@ defineExpose({
     gap: 4px;
     flex: 1;
     overflow-x: auto;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
     scrollbar-width: none;
   }
 
@@ -3524,13 +3539,13 @@ defineExpose({
   }
 
   .mobile-recipients-add-btn {
-    width: 24px;
-    height: 24px;
+    width: 30px;
+    height: 30px;
     border-radius: 50%;
     border: 1px dashed rgba(79, 140, 255, 0.5);
     background: transparent;
     color: #7eb3ff;
-    font-size: 14px;
+    font-size: 16px;
     font-weight: 600;
     display: flex;
     align-items: center;
@@ -3550,6 +3565,8 @@ defineExpose({
 
   /* Mobile markdown controls wrapper */
   .md-controls-wrapper {
+    flex-direction: column;
+    align-items: stretch;
     margin-top: 6px;
     margin-bottom: 4px;
     padding: 0;
@@ -3561,14 +3578,16 @@ defineExpose({
     align-items: center;
     justify-content: space-between;
     gap: 8px;
+    margin-left: 0;
+    order: 0;
   }
 
   .md-discover-btn {
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 32px;
-    height: 32px;
+    min-width: 36px;
+    height: 36px;
     padding: 0;
     border: 1px solid #3a423d;
     border-radius: 8px;
@@ -3605,6 +3624,14 @@ defineExpose({
     flex-wrap: nowrap;
     gap: 4px;
     padding: 0;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .md-controls::-webkit-scrollbar {
+    display: none;
   }
 
   .md-controls--visible {
@@ -3635,10 +3662,6 @@ defineExpose({
     font-size: 10px;
   }
   
-  .reply-sheet__header {
-    padding: 8px 16px;
-  }
-  
   .reply-sheet__header-right {
     gap: 8px;
   }
@@ -3666,8 +3689,8 @@ defineExpose({
   }
 
   .reply-sheet__close-button {
-    width: 28px;
-    height: 28px;
+    width: 32px;
+    height: 32px;
     font-size: 18px;
   }
 
@@ -3681,15 +3704,11 @@ defineExpose({
 }
 
 @media (max-width: 480px) {
-  .reply-sheet__title {
-    font-size: var(--font-size-sm);
-  }
-  
   .reply-sheet__toolbar {
     padding: 6px 10px;
     gap: 6px;
     flex-wrap: nowrap;
-    min-height: 44px;
+    min-height: 40px;
     align-items: center;
   }
   
@@ -3726,9 +3745,9 @@ defineExpose({
   }
   
   .reply-sheet__close-button {
-    width: 28px;
-    height: 28px;
-    font-size: 20px;
+    width: 32px;
+    height: 32px;
+    font-size: 18px;
   }
   
   .reply-sheet__textarea {

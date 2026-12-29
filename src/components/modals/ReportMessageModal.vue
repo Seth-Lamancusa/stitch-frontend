@@ -337,6 +337,13 @@ const submit = async () => {
   min-height: 68px;
 }
 
+@media (max-width: 768px) {
+  .report-textarea,
+  .report-input {
+    font-size: 16px;
+  }
+}
+
 .report-char-count {
   align-self: flex-end;
   font-size: 0.75rem;
