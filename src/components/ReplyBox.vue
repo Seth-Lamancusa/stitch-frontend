@@ -16,7 +16,7 @@
     <div 
       class="reply-sheet"
       :class="{ 
-        'reply-sheet--raised': isKeyboardVisible,
+        'reply-sheet--raised': isComposerRaised,
         'reply-sheet--visible': isReplying || isNewThread,
         'reply-sheet--new-thread': isNewThread,
         'reply-sheet--closing': isReplyBoxClosing
@@ -25,6 +25,8 @@
       role="dialog"
       aria-labelledby="reply-header"
       aria-modal="true"
+      @focusin="handleSheetFocusIn"
+      @focusout="handleSheetFocusOut"
       @touchstart="handleTouchStart"
       @touchmove="handleTouchMove"
       @touchend="handleTouchEnd"
@@ -196,7 +198,7 @@
       <div v-if="!isAddRecipientsMode" class="reply-sheet__textarea-container">
         
         <!-- Mobile compact recipients strip - shows current recipients with add button -->
-        <div v-if="isMobileLayout && isKeyboardVisible && recipients.length > 0" class="mobile-recipients-strip">
+        <div v-if="!isNewThread && isMobileLayout && isKeyboardVisible && recipients.length > 0" class="mobile-recipients-strip">
           <div class="mobile-recipients-list">
             <span 
               v-for="r in recipients.slice(0, 3)" 
@@ -455,7 +457,7 @@ const props = defineProps({
   }
 });
 
-const emit = defineEmits(['send', 'cancel', 'send-success', 'send-error', 'open-profile']);
+const emit = defineEmits(['send', 'cancel', 'send-success', 'send-error', 'open-profile', 'keyboard-active-change']);
 
 // Setup store
 const store = useStore();
@@ -491,8 +493,45 @@ const uploading = ref(false);
 
 // Bottom sheet state
 const isKeyboardVisible = ref(false);
+const isComposerFocused = ref(false);
+let composerBlurTimer = null;
+const isComposerRaised = computed(() => isKeyboardVisible.value || (isMobileLayout.value && isComposerFocused.value));
+const isMobileComposerKeyboardActive = computed(() => isMobileLayout.value && isComposerFocused.value);
 const keyboardHeight = ref(0); // Distance from the layout bottom to the top of the keyboard
 const keyboardShift = ref(0); // translateY that pins the anchor to the visual viewport
+
+watch(isMobileComposerKeyboardActive, (active) => {
+  emit('keyboard-active-change', active);
+}, { immediate: true });
+
+const isTextFieldEl = (el) => !!(el && (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT'));
+
+const handleSheetFocusIn = (event) => {
+  if (!isTextFieldEl(event?.target)) return;
+  if (composerBlurTimer) {
+    clearTimeout(composerBlurTimer);
+    composerBlurTimer = null;
+  }
+  isComposerFocused.value = true;
+  if (isMobileLayout.value) {
+    pinComposerToKeyboard();
+  }
+};
+
+const handleSheetFocusOut = () => {
+  if (composerBlurTimer) clearTimeout(composerBlurTimer);
+  composerBlurTimer = setTimeout(() => {
+    composerBlurTimer = null;
+    const active = typeof document !== 'undefined' ? document.activeElement : null;
+    const stillFocused = !!(active && replySheet.value?.contains(active) && isTextFieldEl(active));
+    if (!stillFocused) {
+      isComposerFocused.value = false;
+      if (isMobileLayout.value) {
+        pinComposerToKeyboard();
+      }
+    }
+  }, 120);
+};
 let mentionCommit = null; // { value, caret, until } — holds a mention insert against a stale mobile input event
 const showSendSuccess = ref(false);
 const isReplyBoxClosing = ref(false);
@@ -2496,10 +2535,9 @@ const publishComposerCover = () => {
     document.documentElement.style.removeProperty('--stitch-composer-max');
     return;
   }
-  const overlap = Math.max(0, -keyboardShift.value);
   document.documentElement.style.setProperty(
     '--stitch-composer-cover',
-    `${anchor.offsetHeight + overlap}px`
+    `${anchor.offsetHeight + keyboardHeight.value}px`
   );
 };
 
@@ -2517,14 +2555,36 @@ const pinComposerToKeyboard = () => {
       publishComposerCover();
       return;
     }
-    const shift = Math.round(vv.offsetTop + vv.height - window.innerHeight);
-    const overlap = Math.max(0, -shift);
-    const open = overlap > KEYBOARD_OPEN_PX;
+    // Use the larger of clientHeight and innerHeight as the stable layout viewport:
+    // on iOS Safari innerHeight wobbles smaller during keyboard open while clientHeight holds
+    // steady, and in standalone viewport-fit=cover PWAs innerHeight includes the top safe area.
+    const layoutHeight = Math.max(
+      document.documentElement?.clientHeight || 0,
+      window.innerHeight || 0
+    );
+    // Detect keyboard open strictly from visual-viewport shrinkage, independent of vv.offsetTop.
+    // Mixing vv.offsetTop into the open threshold caused Safari's focus pan to flip open=false,
+    // dropping the composer under the keyboard and snapping it back during scroll.
+    const keyboardResize = Math.max(0, Math.round(layoutHeight - vv.height));
+    const open = keyboardResize > KEYBOARD_OPEN_PX;
+
+    // Prevent iOS Safari from leaving the visual viewport panned down while typing in the composer.
+    if (open && isComposerFocused.value && vv.offsetTop > 0) {
+      window.scrollTo(0, 0);
+    }
+
+    const shift = Math.min(0, Math.round(vv.offsetTop + vv.height - layoutHeight));
     isKeyboardVisible.value = open;
-    keyboardHeight.value = open ? overlap : 0;
+    keyboardHeight.value = open ? keyboardResize : 0;
     keyboardShift.value = open ? shift : 0;
-    // Leave room above the keyboard for the new-thread recipients list.
-    const cap = Math.max(180, Math.floor(vv.height * 0.58));
+
+    // When the keyboard is open (or composer is focused on Android resizes-content),
+    // the new-thread recipients panel collapses to a compact button, so allow enough
+    // height for the composer to fit naturally without forcing internal scrolling.
+    const raised = open || isComposerFocused.value;
+    const cap = raised
+      ? Math.max(220, Math.floor(vv.height - 110))
+      : Math.max(180, Math.floor(vv.height * 0.58));
     document.documentElement.style.setProperty('--stitch-composer-max', `${cap}px`);
     publishComposerCover();
   });
@@ -2550,6 +2610,7 @@ if (typeof window !== 'undefined') {
   onMounted(onViewport);
   onBeforeUnmount(() => {
     if (pinFrame) cancelAnimationFrame(pinFrame);
+    if (composerBlurTimer) clearTimeout(composerBlurTimer);
     coverObserver?.disconnect();
     window.visualViewport?.removeEventListener('resize', onViewport);
     window.visualViewport?.removeEventListener('scroll', onViewport);
@@ -2563,6 +2624,11 @@ if (typeof window !== 'undefined') {
 defineExpose({
   content,
   isSending,
+  openRecipientSelector: () => {
+    if (!showRecipientSelector.value) {
+      toggleRecipientSelector();
+    }
+  },
   focus: () => {
     // Prefer message box; only fall back to subject when not new-thread and no textarea
     if (replyTextarea.value) {
@@ -2662,7 +2728,7 @@ defineExpose({
 
 .reply-sheet--raised {
   /* The keyboard covers the home indicator, so don't reserve that inset. */
-  padding-bottom: 10px;
+  padding-bottom: 6px;
   transform: translateY(0);
 }
 
@@ -3349,10 +3415,10 @@ defineExpose({
   .reply-sheet-anchor {
     left: 12px;
     right: 12px;
-    touch-action: pan-x pan-y;
+    touch-action: none;
   }
   
-  /* Mobile optimizations - compact, scrollable, keyboard-aware */
+  /* Mobile optimizations - compact, keyboard-aware, no Safari visual-viewport pan */
   
   .reply-sheet {
     border-radius: 16px 16px 0 0;
@@ -3363,12 +3429,20 @@ defineExpose({
     overflow-y: auto;
     -webkit-overflow-scrolling: touch; /* Smooth momentum scroll on iOS */
     overscroll-behavior: contain; /* Prevent scroll chaining to parent */
-    touch-action: pan-x pan-y;
+    touch-action: none;
   }
 
   /* When keyboard is raised, trust visualViewport-based --stitch-composer-max */
-  .reply-sheet--raised {
-    max-height: var(--stitch-composer-max, 50dvh);
+  .reply-sheet.reply-sheet--raised {
+    max-height: var(--stitch-composer-max, 70dvh);
+  }
+
+  .reply-sheet--raised .reply-sheet__textarea-container {
+    padding-bottom: 6px;
+  }
+
+  .reply-sheet--raised .md-controls-wrapper {
+    margin-bottom: 0;
   }
 
   .reply-sheet__toolbar {
@@ -3387,6 +3461,7 @@ defineExpose({
     overflow-x: auto;
     overscroll-behavior-x: contain;
     -webkit-overflow-scrolling: touch;
+    touch-action: pan-x;
     scrollbar-width: none;
     align-items: center;
   }
@@ -3628,6 +3703,7 @@ defineExpose({
     overflow-x: auto;
     overscroll-behavior-x: contain;
     -webkit-overflow-scrolling: touch;
+    touch-action: pan-x;
     scrollbar-width: none;
   }
 
@@ -3701,6 +3777,11 @@ defineExpose({
   .reply-overlay,
   .reply-sheet__subject-input {
     font-size: 16px;
+  }
+
+  .reply-sheet__textarea,
+  .attachment-preview {
+    touch-action: pan-y;
   }
 }
 
@@ -3804,6 +3885,10 @@ defineExpose({
 @media (max-width: 768px) {
   .reply-sheet.reply-sheet--new-thread {
     max-height: min(50dvh, var(--stitch-composer-max, 50dvh), max(180px, calc(100dvh - 320px)));
+  }
+
+  .reply-sheet.reply-sheet--new-thread.reply-sheet--raised {
+    max-height: var(--stitch-composer-max, 70dvh);
   }
 }
 

@@ -1458,7 +1458,7 @@ const handleGlobalCreateClick = () => {
 /* Add bottom padding on mobile to account for mobile tab bar */
 @media (max-width: 768px) {
   .main-content {
-    padding-bottom: 104px; /* Height of the mobile tab bar plus a little clearance */
+    padding-bottom: calc(104px + env(safe-area-inset-bottom)); /* Height of the mobile tab bar plus a little clearance */
   }
 }
 
@@ -1648,7 +1648,7 @@ const handleGlobalCreateClick = () => {
 /* Mobile: sit 16px above the footer nav, even on both sides. */
 @media (max-width: 768px) {
   .app-layout {
-    --tab-fab-bottom: calc(80px + var(--space-md));
+    --tab-fab-bottom: calc(81px + env(safe-area-inset-bottom) + var(--space-md));
   }
 
   .app-layout :deep(.global-feedback-btn),

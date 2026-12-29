@@ -53,9 +53,33 @@
         </div>
       </div>
 
-      <!-- Background: embedded recipients -->
-      <div v-if="user" class="new-thread-background">
-        <div class="draft-panel">
+      <!-- Background: embedded recipients (collapses to a button while mobile composer keyboard is active) -->
+      <div
+        v-if="user"
+        class="new-thread-background"
+        :class="{ 'new-thread-background--compact': isComposerKeyboardActive }"
+      >
+        <button
+          v-if="isComposerKeyboardActive"
+          type="button"
+          class="draft-recipients-compact-btn"
+          @click="openRecipientsModal"
+          :aria-label="replyRecipients.length ? `Manage recipients, ${replyRecipients.length} selected` : 'Add recipients'"
+        >
+          <span class="draft-recipients-compact-btn__left">
+            <svg class="draft-recipients-compact-btn__icon" viewBox="0 0 16 16" aria-hidden="true">
+              <circle cx="5.5" cy="5" r="2" fill="currentColor"/>
+              <circle cx="11" cy="5.6" r="1.5" fill="currentColor"/>
+              <path fill="currentColor" d="M1.4 12.6c.35-2.15 2.15-3.4 4.1-3.4s3.75 1.25 4.1 3.4H1.4zm7.3-1.15c.35-.2.85-.35 1.45-.35 1.45 0 2.7.85 3.15 2.5h-3.4c-.2-.85-.7-1.55-1.2-2.15z"/>
+            </svg>
+            <span class="draft-recipients-compact-btn__label">
+              {{ recipientsCompactLabel }}
+            </span>
+          </span>
+          <span class="draft-recipients-compact-btn__action">Edit</span>
+        </button>
+
+        <div v-else class="draft-panel">
           <section class="draft-section">
             <h3 class="draft-label">Recipients</h3>
             <div class="draft-recipients">
@@ -270,6 +294,7 @@
         @open-profile="openProfileModal"
         @send-success="handleSendSuccess"
         @send-error="handleSendError"
+        @keyboard-active-change="handleComposerKeyboardActive"
       />
 
       <!-- Loading Overlay -->
@@ -353,6 +378,23 @@ const isPublic = computed(() => store.getters['navigation/replyIsPublic']);
 
 // Single source of truth with ReplyBox: recipients from navigation store
 const replyRecipients = computed(() => store.getters['navigation/replyRecipients'] || []);
+const isComposerKeyboardActive = ref(false);
+
+const recipientsCompactLabel = computed(() => {
+  const list = replyRecipients.value || [];
+  if (list.length === 0) return 'Add recipients';
+  const names = list.slice(0, 2).map((r) => r.display_name || (r.user_tag ? `@${r.user_tag}` : 'Recipient'));
+  const extra = list.length > 2 ? ` +${list.length - 2}` : '';
+  return `Recipients (${list.length}): ${names.join(', ')}${extra}`;
+});
+
+const handleComposerKeyboardActive = (active) => {
+  isComposerKeyboardActive.value = !!active;
+};
+
+const openRecipientsModal = () => {
+  replyBox.value?.openRecipientSelector?.();
+};
 
 // Recipients: search and add
 const newRecipient = ref('');
@@ -640,7 +682,7 @@ const openSettingsModal = () => {
   display: flex;
   flex-direction: column;
   height: 100vh;
-  height: 100dvh;
+  height: var(--app-height, 100dvh);
   position: relative;
   overflow: hidden;
 }
@@ -659,6 +701,66 @@ const openSettingsModal = () => {
   margin-bottom: calc(var(--stitch-composer-cover, 240px) + 12px);
   padding: var(--space-md);
   box-sizing: border-box;
+}
+
+.new-thread-background--compact {
+  align-items: center;
+  padding: var(--space-xs) var(--space-sm);
+}
+
+.draft-recipients-compact-btn {
+  width: 100%;
+  max-width: 720px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.draft-recipients-compact-btn:hover,
+.draft-recipients-compact-btn:active {
+  background-color: var(--color-surface-light);
+  border-color: var(--color-primary);
+}
+
+.draft-recipients-compact-btn__left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.draft-recipients-compact-btn__icon {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  color: var(--color-primary);
+}
+
+.draft-recipients-compact-btn__label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+}
+
+.draft-recipients-compact-btn__action {
+  flex-shrink: 0;
+  font-size: var(--font-size-xs);
+  color: var(--color-accent-light, #9dcc98);
+  font-weight: 600;
 }
 
 .draft-panel {
@@ -1334,8 +1436,22 @@ const openSettingsModal = () => {
 
 /* Responsive styles */
 @media (max-width: 768px) {
+  .thread-view,
+  .new-thread-background {
+    touch-action: none;
+  }
+
   .new-thread-background {
     padding: var(--space-sm);
+  }
+
+  .new-thread-background--compact {
+    padding: var(--space-xs) var(--space-sm);
+  }
+
+  .draft-recipients {
+    touch-action: pan-y;
+    overscroll-behavior: contain;
   }
 
   .messages-container {
