@@ -1,17 +1,19 @@
 <template>
   <div class="thread-view app-canvas">
-    <!-- Loading states -->
-    <div v-if="!isAuthReady" class="auth-loading">
-      <p>Loading...</p>
-    </div>
-    
-    <div v-else-if="showLoadingState" class="loading-indicator">
-      <div class="loading-spinner"></div>
-      <span class="loading-text">Loading thread...</span>
-    </div>
+    <!-- Loading overlay: stays up through auth/fetch/scroll positioning, then cross-fades out -->
+    <Transition name="thread-loading-fade">
+      <div
+        v-if="showThreadLoadingOverlay"
+        class="thread-loading-overlay"
+        role="status"
+        aria-live="polite"
+      >
+        <span class="loading-word">Loading...</span>
+      </div>
+    </Transition>
     
     <!-- Normal thread view - show when we have messages -->
-    <template v-else-if="displayedMessages.length > 0">
+    <template v-if="!showLoadingState && displayedMessages.length > 0">
       <!-- Thread header extracted to component -->
       <ThreadHeader
         :user="user"
@@ -39,7 +41,7 @@
       <div class="thread-layout-wrapper">
         <div 
           class="messages-container" 
-          :class="{ compact: compactThread }"
+          :class="{ compact: compactThread, 'is-rising': isRisingThread }"
           ref="messageList" 
           @click="handleContainerClick" 
           :style="{ visibility: isContainerVisible ? 'visible' : 'hidden' }"
@@ -198,7 +200,7 @@
       />
     </template>
     
-    <div v-else>
+    <div v-else-if="!showLoadingState">
       <ThreadHeader
         :user="user"
         :is-admin="isAdmin"
@@ -630,6 +632,34 @@ const isTopOfThread = computed(() => {
 const showLoadingState = computed(() => {
   return !isAuthReady.value || isLoadingThread.value;
 });
+
+const showThreadLoadingOverlay = computed(() => {
+  return showLoadingState.value || (displayedMessages.value.length > 0 && !isContainerVisible.value);
+});
+
+const isRisingThread = ref(false);
+let threadRiseTimer = null;
+
+watch(
+  isContainerVisible,
+  (visible, prev) => {
+    if (visible && !prev && displayedMessages.value.length > 0) {
+      isRisingThread.value = true;
+      if (threadRiseTimer) clearTimeout(threadRiseTimer);
+      threadRiseTimer = setTimeout(() => {
+        isRisingThread.value = false;
+        threadRiseTimer = null;
+      }, 760);
+    } else if (!visible) {
+      if (threadRiseTimer) {
+        clearTimeout(threadRiseTimer);
+        threadRiseTimer = null;
+      }
+      isRisingThread.value = false;
+    }
+  },
+  { flush: 'sync' }
+);
 
   // Selection mode computed properties
   const isSelectionMode = computed(() => store.getters['navigation/isSelectionMode']);
@@ -2070,6 +2100,10 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   threadViewActive = false;
+  if (threadRiseTimer) {
+    clearTimeout(threadRiseTimer);
+    threadRiseTimer = null;
+  }
   if (heightObserver) {
     heightObserver.disconnect();
     heightObserver = null;
@@ -2533,6 +2567,96 @@ const handleNavigatorJump = (msgId) => {
   color: var(--color-text-secondary);
   text-align: center;
   gap: var(--space-sm);
+}
+
+.thread-loading-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-bottom: 6vh;
+  pointer-events: none;
+  z-index: 15;
+}
+
+.thread-loading-fade-enter-active {
+  transition:
+    opacity 180ms ease-out,
+    transform 180ms ease-out;
+}
+
+.thread-loading-fade-enter-from {
+  opacity: 0;
+  transform: translateY(4px);
+}
+
+.thread-loading-fade-leave-active {
+  transition:
+    opacity 340ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 340ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.thread-loading-fade-leave-to {
+  opacity: 0;
+  transform: translateY(-8px) scale(0.985);
+}
+
+.loading-word {
+  font-size: 1.05rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  background-image: linear-gradient(
+    106deg,
+    rgba(243, 236, 220, 0.28) 0%,
+    rgba(243, 236, 220, 0.28) 32%,
+    rgba(255, 252, 239, 0.72) 44%,
+    rgba(255, 252, 239, 1) 50%,
+    rgba(255, 252, 239, 0.72) 56%,
+    rgba(243, 236, 220, 0.28) 68%,
+    rgba(243, 236, 220, 0.28) 100%
+  );
+  background-size: 300% 100%;
+  background-position: 100% 0%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: thread-text-brightness-sweep 2.1s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+}
+
+@keyframes thread-text-brightness-sweep {
+  0% { background-position: 100% 0%; }
+  100% { background-position: 0% 0%; }
+}
+
+.messages-container.is-rising {
+  animation: thread-rise-in 640ms cubic-bezier(0.16, 1, 0.3, 1) 40ms both;
+  will-change: transform, opacity;
+}
+
+@keyframes thread-rise-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, calc(100vh + 40px), 0);
+  }
+  32% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading-word {
+    animation: none;
+    background-image: none;
+    color: var(--color-text-secondary);
+  }
+  .messages-container.is-rising {
+    animation: none;
+  }
 }
 
 .not-found {
