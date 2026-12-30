@@ -270,6 +270,7 @@ pre code {
   display: block;
   width: 100%;
   max-width: 100%;
+  min-width: 0;
   margin: var(--space-md) 0;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
@@ -284,8 +285,22 @@ table {
 }
 
 .fc-table-scroll table {
+  width: 100%;
+  min-width: 100%;
   margin-top: 0;
   margin-bottom: 0;
+}
+
+.fc-table-scroll th,
+.fc-table-scroll td {
+  padding: 0.7rem 0.9rem;
+  overflow-wrap: break-word;
+  word-break: normal;
+  vertical-align: top;
+}
+
+.fc-table-scroll table:has(:is(th, td):nth-child(3)) :is(th, td) {
+  min-width: 22rem;
 }
 
 @media (max-width: 768px) {
@@ -298,16 +313,8 @@ table {
     -webkit-overflow-scrolling: touch;
   }
 
-  .formatted-content .fc-table-scroll table {
-    width: max-content;
-    min-width: 100%;
-  }
-
-  .formatted-content .fc-table-scroll th,
-  .formatted-content .fc-table-scroll td {
-    white-space: nowrap;
-    word-break: normal;
-    overflow-wrap: normal;
+  .formatted-content .fc-table-scroll table:has(:is(th, td):nth-child(3)) :is(th, td) {
+    min-width: 16rem;
   }
 }
 

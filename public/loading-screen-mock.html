@@ -1,0 +1,864 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Stitch — Loading Screen &amp; List Transition Mock</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" />
+  <style>
+    :root {
+      /* Exact Stitch app variables (src/assets/vars_app.css) */
+      --color-ink: #220c10;
+      --color-pine: #14342b;
+      --color-sage: #598958;
+      --color-cream: #fffcef;
+
+      --color-primary: #598958;
+      --color-primary-light: rgba(89, 137, 88, 0.22);
+      --color-current-user-name: #50b84c;
+
+      --color-background: #121110;
+      --color-surface: #1c1e1c;
+      --color-surface-light: #272a27;
+      --color-surface-hover: #2c302c;
+      --color-border: #2b342b;
+      --color-border-dark: #0d0f0d;
+      --color-chrome: #0e0c0d;
+
+      --color-text: #f3ecdc;
+      --color-text-secondary: #b7b0a0;
+      --color-text-disabled: #6f6a60;
+
+      --space-xs: 0.5rem;
+      --space-sm: 0.75rem;
+      --space-md: 1rem;
+      --space-lg: 1.5rem;
+      --space-xl: 2rem;
+
+      --radius-sm: 0.25rem;
+      --radius-md: 0.5rem;
+      --radius-lg: 1rem;
+
+      --font-family-base: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Inter', sans-serif;
+
+      /* Tunable motion tokens (scaled by speed multiplier in JS) */
+      --speed: 1;
+      --shimmer-duration: calc(2.1s * var(--speed));
+      --boot-fade-duration: calc(360ms * var(--speed));
+      --loading-fade-duration: calc(340ms * var(--speed));
+      --loading-fade-curve: cubic-bezier(0.16, 1, 0.3, 1);
+      --rise-duration: calc(640ms * var(--speed));
+      --rise-curve: cubic-bezier(0.16, 1, 0.3, 1);
+      --rise-stagger: calc(38ms * var(--speed));
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      height: 100%;
+      overflow: hidden;
+      background: var(--color-background);
+      color: var(--color-text);
+      font-family: var(--font-family-base);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Exact Stitch app-canvas */
+    .app-canvas {
+      position: relative;
+      isolation: isolate;
+      height: 100%;
+      background-color: var(--color-background);
+      background-image: linear-gradient(160deg, #121914 0%, #121611 400%);
+    }
+
+    .app-canvas::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      background-image: url("./textures/texture.jpeg");
+      background-repeat: repeat;
+      background-size: 420px;
+      filter: contrast(1.5) brightness(1);
+      mix-blend-mode: multiply;
+    }
+
+    /* =====================================================================
+       1. FIRST-PAGE BOOT LOADING SCREEN (before TabViewLayout header is in)
+       ===================================================================== */
+    .boot-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 200;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 1;
+      visibility: visible;
+      transition:
+        opacity var(--boot-fade-duration) cubic-bezier(0.22, 1, 0.36, 1),
+        visibility 0s linear 0s;
+    }
+
+    .boot-screen.is-hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transition:
+        opacity var(--boot-fade-duration) cubic-bezier(0.22, 1, 0.36, 1),
+        visibility 0s linear var(--boot-fade-duration);
+    }
+
+    .boot-logo-stage {
+      position: relative;
+      width: clamp(148px, 28vw, 224px);
+      aspect-ratio: 1126 / 618;
+      user-select: none;
+      transform: translateY(-2vh);
+      transition: transform var(--boot-fade-duration) cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .boot-screen.is-hidden .boot-logo-stage {
+      transform: translateY(calc(-2vh - 6px)) scale(0.985);
+    }
+
+    .boot-logo-base,
+    .boot-logo-sheen {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+      pointer-events: none;
+    }
+
+    /* Dimmed base keeps the white twine texture legible in the troughs */
+    .boot-logo-base {
+      opacity: 0.3;
+      filter: brightness(0.78);
+    }
+
+    /* Full-brightness layer revealed by a sweeping soft-edged gradient mask */
+    .boot-logo-sheen {
+      opacity: 1;
+      filter: brightness(1.14) drop-shadow(0 0 18px rgba(255, 252, 239, 0.14));
+      -webkit-mask-image: linear-gradient(
+        106deg,
+        rgba(0, 0, 0, 0) 0%,
+        rgba(0, 0, 0, 0) 31%,
+        rgba(0, 0, 0, 0.45) 42%,
+        rgba(0, 0, 0, 1) 50%,
+        rgba(0, 0, 0, 0.45) 58%,
+        rgba(0, 0, 0, 0) 69%,
+        rgba(0, 0, 0, 0) 100%
+      );
+      mask-image: linear-gradient(
+        106deg,
+        rgba(0, 0, 0, 0) 0%,
+        rgba(0, 0, 0, 0) 31%,
+        rgba(0, 0, 0, 0.45) 42%,
+        rgba(0, 0, 0, 1) 50%,
+        rgba(0, 0, 0, 0.45) 58%,
+        rgba(0, 0, 0, 0) 69%,
+        rgba(0, 0, 0, 0) 100%
+      );
+      -webkit-mask-size: 300% 100%;
+      mask-size: 300% 100%;
+      -webkit-mask-repeat: no-repeat;
+      mask-repeat: no-repeat;
+      -webkit-mask-position: 100% 0%;
+      mask-position: 100% 0%;
+      animation: stitch-brightness-sweep var(--shimmer-duration) cubic-bezier(0.37, 0, 0.63, 1) infinite;
+    }
+
+    @keyframes stitch-brightness-sweep {
+      0% {
+        -webkit-mask-position: 100% 0%;
+        mask-position: 100% 0%;
+      }
+      100% {
+        -webkit-mask-position: 0% 0%;
+        mask-position: 0% 0%;
+      }
+    }
+
+    /* =====================================================================
+       2. APP SHELL (TabViewLayout header + MessageList)
+       ===================================================================== */
+    .app-layout {
+      display: grid;
+      grid-template-rows: auto 1fr;
+      height: 100%;
+      position: relative;
+    }
+
+    .app-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 24px;
+      height: 56px;
+      border-bottom: 1px solid var(--color-border);
+      background: var(--color-chrome);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.15);
+      gap: 24px;
+    }
+
+    .logo-image {
+      height: 2rem;
+      width: auto;
+      display: block;
+    }
+
+    .navigation-tabs {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex: 1 1 auto;
+      min-width: 0;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+
+    .nav-tab {
+      background: none;
+      border: none;
+      font: inherit;
+      font-size: 0.92rem;
+      color: var(--color-text-secondary);
+      padding: 6px 12px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background-color 0.15s ease, color 0.15s ease;
+      white-space: nowrap;
+    }
+
+    .nav-tab:hover {
+      background-color: rgba(255, 255, 255, 0.05);
+      color: var(--color-text);
+    }
+
+    .nav-tab.active {
+      color: var(--color-cream);
+      background-color: var(--color-primary-light);
+      font-weight: 500;
+    }
+
+    .user-pill {
+      font-size: 0.85rem;
+      color: var(--color-current-user-name);
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: rgba(89, 137, 88, 0.12);
+      border: 1px solid rgba(89, 137, 88, 0.28);
+      white-space: nowrap;
+    }
+
+    /* Message list area */
+    .message-list {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      gap: var(--space-md);
+      overflow-y: auto;
+      overflow-x: hidden;
+      width: 100%;
+      padding-bottom: 100px;
+    }
+
+    .message-list.is-clipping {
+      overflow-y: hidden;
+    }
+
+    /* ModeInfoBox (matches src/assets/main.css) */
+    .mode-description {
+      display: flex;
+      align-items: flex-start;
+      gap: var(--space-sm);
+      width: 560px;
+      max-width: calc(100% - var(--space-md) * 2);
+      padding: var(--space-md);
+      margin: var(--space-md) auto 0 auto;
+      background-color: var(--color-surface);
+      border: 1px solid var(--color-border-dark);
+      border-radius: var(--radius-md);
+      flex-shrink: 0;
+    }
+
+    .mode-description .info-icon {
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background-color: var(--color-surface-light);
+      color: var(--color-text-secondary);
+      font-size: 0.875rem;
+      font-weight: 600;
+      transform: translateY(2px);
+    }
+
+    .mode-description p {
+      color: var(--color-text-secondary);
+      font-size: 0.875rem;
+      line-height: 1.5;
+    }
+
+    /* =====================================================================
+       3. TAB MESSAGE LIST "Loading..." + CROSS-FADE SHIMMER & FADE-OUT CURVE
+       ===================================================================== */
+    .list-stage {
+      position: relative;
+      flex: 1;
+      width: 100%;
+      min-height: 360px;
+    }
+
+    .list-loading-overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding-bottom: 12vh;
+      pointer-events: none;
+      opacity: 1;
+      transform: translateY(0) scale(1);
+      /* Entering loading state: quick gentle appear */
+      transition:
+        opacity calc(180ms * var(--speed)) ease-out,
+        transform calc(180ms * var(--speed)) ease-out;
+    }
+
+    /* Fade-out curve when messages become ready:
+       Front-loaded exponential ease-out drops brightness out of the way quickly
+       in the first ~120ms, then feathers the tail smoothly while drifting up 8px
+       so it yields cleanly to the rising message stack. */
+    .list-loading-overlay.is-fading-out {
+      opacity: 0;
+      transform: translateY(-8px) scale(0.985);
+      transition:
+        opacity var(--loading-fade-duration) var(--loading-fade-curve),
+        transform var(--loading-fade-duration) var(--loading-fade-curve);
+    }
+
+    .list-loading-overlay.is-gone {
+      opacity: 0;
+      visibility: hidden;
+    }
+
+    .loading-word {
+      font-size: 1.05rem;
+      font-weight: 500;
+      letter-spacing: 0.04em;
+      /* Matching cross-fade brightness gradient */
+      background-image: linear-gradient(
+        106deg,
+        rgba(243, 236, 220, 0.28) 0%,
+        rgba(243, 236, 220, 0.28) 32%,
+        rgba(255, 252, 239, 0.72) 44%,
+        rgba(255, 252, 239, 1) 50%,
+        rgba(255, 252, 239, 0.72) 56%,
+        rgba(243, 236, 220, 0.28) 68%,
+        rgba(243, 236, 220, 0.28) 100%
+      );
+      background-size: 300% 100%;
+      background-position: 100% 0%;
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      animation: text-brightness-sweep var(--shimmer-duration) cubic-bezier(0.37, 0, 0.63, 1) infinite;
+    }
+
+    @keyframes text-brightness-sweep {
+      0% { background-position: 100% 0%; }
+      100% { background-position: 0% 0%; }
+    }
+
+    /* =====================================================================
+       4. LOADED MESSAGES RISING FROM OFF THE BOTTOM OF THE SCREEN
+       ===================================================================== */
+    .messages-container {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-sm);
+      align-items: center;
+      width: 100%;
+      padding: 12px 12px 0;
+    }
+
+    .message-list-item {
+      width: 100%;
+      max-width: 800px;
+      padding: 0 8px 6px;
+      will-change: transform, opacity;
+    }
+
+    /* Initial off-screen resting state before rising */
+    .messages-container.is-waiting .message-list-item {
+      opacity: 0;
+      transform: translate3d(0, calc(100vh + 40px), 0);
+      transition: none;
+    }
+
+    /* Rising into place with staggered exponential ease-out */
+    .messages-container.is-revealed .message-list-item {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+      transition:
+        transform var(--rise-duration) var(--rise-curve) calc(var(--i, 0) * var(--rise-stagger)),
+        opacity calc(220ms * var(--speed)) ease-out calc(var(--i, 0) * var(--rise-stagger));
+    }
+
+    /* MessagePreview card (matches src/components/MessagePreview.vue) */
+    .message-preview-content {
+      background-color: var(--color-surface);
+      border-radius: var(--radius-lg);
+      padding: 12px 16px;
+      border: 1px solid var(--color-surface);
+      width: 100%;
+      box-shadow: 4px 4px 6px rgba(10, 11, 10, 0.614);
+      cursor: pointer;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .message-preview-content:hover {
+      background-color: var(--color-surface-hover);
+      border-color: var(--color-surface-hover);
+    }
+
+    .message-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 6px;
+    }
+
+    .author-line {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--color-text);
+      min-width: 0;
+    }
+
+    .author-me {
+      color: var(--color-current-user-name);
+    }
+
+    .author-bot {
+      color: #9dcc98;
+    }
+
+    .unread-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 18px;
+      height: 18px;
+      padding: 0 5px;
+      border-radius: 999px;
+      background: var(--color-sage);
+      color: var(--color-cream);
+      font-size: 0.72rem;
+      font-weight: 700;
+    }
+
+    .timestamp {
+      font-size: 0.78rem;
+      color: var(--color-text-disabled);
+      white-space: nowrap;
+    }
+
+    .preview-body {
+      font-size: 0.92rem;
+      color: var(--color-text-secondary);
+      line-height: 1.48;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    /* =====================================================================
+       MOCK PLAYBACK BAR (floating, non-intrusive)
+       ===================================================================== */
+    .mock-controls {
+      position: fixed;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 300;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      justify-content: center;
+      padding: 8px 10px;
+      background: rgba(14, 12, 13, 0.92);
+      border: 1px solid var(--color-border);
+      border-radius: 999px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+      backdrop-filter: blur(10px);
+      max-width: calc(100vw - 24px);
+    }
+
+    .mock-btn {
+      background: var(--color-surface);
+      color: var(--color-text);
+      border: 1px solid var(--color-border);
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 0.78rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+      white-space: nowrap;
+    }
+
+    .mock-btn:hover {
+      background: var(--color-surface-hover);
+      border-color: #4d5a4c;
+    }
+
+    .mock-btn.is-active {
+      background: var(--color-primary);
+      border-color: var(--color-primary);
+      color: var(--color-cream);
+    }
+
+    .mock-sep {
+      width: 1px;
+      height: 18px;
+      background: var(--color-border);
+      margin: 0 2px;
+    }
+
+    .mock-status {
+      font-size: 0.72rem;
+      color: var(--color-text-secondary);
+      padding: 0 6px;
+      white-space: nowrap;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .boot-logo-sheen,
+      .loading-word {
+        animation: none;
+      }
+      .boot-logo-base {
+        opacity: 0.9;
+      }
+      .loading-word {
+        background: none;
+        color: var(--color-text-secondary);
+      }
+      .messages-container.is-waiting .message-list-item {
+        transform: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- 1. First-page boot screen (before TabViewLayout header is in) -->
+  <div id="bootScreen" class="boot-screen app-canvas" role="status" aria-label="Loading Stitch">
+    <div class="boot-logo-stage">
+      <img class="boot-logo-base" src="../src/assets/stitch_logo.png" alt="Stitch" />
+      <img class="boot-logo-sheen" src="../src/assets/stitch_logo.png" alt="" aria-hidden="true" />
+    </div>
+  </div>
+
+  <!-- 2. Main app layout with header + individual tab message list -->
+  <div class="app-layout app-canvas">
+    <header class="app-header">
+      <img class="logo-image" src="../src/assets/stitch_logo.png" alt="Stitch" />
+      <nav class="navigation-tabs" role="tablist" aria-label="Main tabs">
+        <button class="nav-tab active" data-tab="history" role="tab" aria-selected="true">History</button>
+        <button class="nav-tab" data-tab="timeline" role="tab" aria-selected="false">Timeline</button>
+        <button class="nav-tab" data-tab="public" role="tab" aria-selected="false">Public</button>
+        <button class="nav-tab" data-tab="saved" role="tab" aria-selected="false">Saved</button>
+        <button class="nav-tab" data-tab="inbox" role="tab" aria-selected="false">Inbox</button>
+      </nav>
+      <div class="user-pill">@seth</div>
+    </header>
+
+    <main class="message-list">
+      <div class="mode-description">
+        <span class="info-icon" aria-hidden="true">i</span>
+        <p id="modeInfoText">Your recent conversations across people and bots, ordered by latest activity.</p>
+      </div>
+
+      <div class="list-stage">
+        <div id="listLoading" class="list-loading-overlay" role="status" aria-live="polite">
+          <span class="loading-word">Loading...</span>
+        </div>
+
+        <div id="messagesContainer" class="messages-container is-waiting"></div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Interactive mock playback controls -->
+  <div class="mock-controls" role="region" aria-label="Mock controls">
+    <button id="btnFullSeq" class="mock-btn is-active" type="button">Replay full sequence</button>
+    <button id="btnHoldBoot" class="mock-btn" type="button">1. Boot logo</button>
+    <button id="btnHoldList" class="mock-btn" type="button">2. Tab "Loading..."</button>
+    <button id="btnRiseNow" class="mock-btn" type="button">3. Trigger rise</button>
+    <span class="mock-sep" aria-hidden="true"></span>
+    <button id="btnSlowMo" class="mock-btn" type="button" aria-pressed="false">Slow-mo 0.35×</button>
+    <span id="mockStatus" class="mock-status">Booting…</span>
+  </div>
+
+  <script>
+    const TAB_DATA = {
+      history: {
+        info: 'Your recent conversations across people and bots, ordered by latest activity.',
+        messages: [
+          { authors: ['seth', 'claude'], unread: 2, time: '4m ago', body: 'Comparing the boot-screen logo brightness wave against the tab list cross-fade so both feel like the same material.' },
+          { authors: ['seth', 'gpt-5', 'gemini'], unread: 0, time: '38m ago', body: 'Branching the context window notes into two separate threads—one for prompt caching, one for stitch boundaries.' },
+          { authors: ['seth', 'alex'], unread: 1, time: '2h ago', body: 'Let me know once the beta invite batch goes out; I can watch the onboarding survey responses tonight.' },
+          { authors: ['seth', 'deepseek'], unread: 0, time: 'Yesterday', body: 'Tracing why the sibling rail pulse triggered before the branch snapshot settled on slower mobile connections.' },
+          { authors: ['seth', 'grok'], unread: 0, time: 'Yesterday', body: 'Drafting the short release note for per-message recipient propagation and public thread links.' },
+          { authors: ['seth', 'maya', 'claude'], unread: 0, time: '2d ago', body: 'Sketching the roadmap milestones and how custom webhooks show up inside group conversations.' }
+        ]
+      },
+      timeline: {
+        info: 'A chronological stream of messages you have authored or received.',
+        messages: [
+          { authors: ['claude'], unread: 1, time: '3m ago', body: 'Using a front-loaded exponential ease-out on "Loading..." clears the center before the first card crosses the midpoint.' },
+          { authors: ['seth'], unread: 0, time: '12m ago', body: 'Keep the logo base visible at ~30% so the twine texture never vanishes between sweeps.' },
+          { authors: ['alex'], unread: 0, time: '1h ago', body: 'Confirmed the new dark canvas grain matches the landing page tone without washing out contrast.' },
+          { authors: ['gemini'], unread: 0, time: '3h ago', body: 'Here is the breakdown of cold-start router readiness vs. first message list hydration.' },
+          { authors: ['seth'], unread: 0, time: 'Yesterday', body: 'Pinned the updated architecture diagram to the docs repo.' }
+        ]
+      },
+      public: {
+        info: 'Public conversations shared across the Stitch community.',
+        messages: [
+          { authors: ['maya', 'claude', 'gpt-5'], unread: 0, time: '19m ago', body: 'Side-by-side comparison of reasoning traces on open-ended design critiques.' },
+          { authors: ['devon', 'grok'], unread: 0, time: '1h ago', body: 'Building a small webhook bot that summarizes stitched threads into a changelog.' },
+          { authors: ['seth', 'alex'], unread: 0, time: '4h ago', body: 'Why branching conversations beat linear chat logs when collaborating with both teammates and models.' },
+          { authors: ['priya', 'gemini'], unread: 0, time: 'Yesterday', body: 'Exploring multi-model consensus checks for technical documentation reviews.' }
+        ]
+      },
+      saved: {
+        info: 'Threads and messages you have bookmarked for quick reference.',
+        messages: [
+          { authors: ['seth', 'claude'], unread: 0, time: '3d ago', body: 'Canonical color tokens: pine #14342b, sage #598958, cream #fffcef, canvas #121110.' },
+          { authors: ['seth', 'gpt-5'], unread: 0, time: '5d ago', body: 'Checklist for zero-flash first paint from index.html boot fallback into Vue router ready.' },
+          { authors: ['alex'], unread: 0, time: '1w ago', body: 'Beta tester feedback synthesis and top UX friction points.' }
+        ]
+      },
+      inbox: {
+        info: 'Direct messages and mentions waiting for your attention.',
+        messages: [
+          { authors: ['alex'], unread: 2, time: '15m ago', body: 'Just tested the mobile tab bar on iOS Safari—scroll feels much tighter now.' },
+          { authors: ['maya'], unread: 1, time: '2h ago', body: 'Can we reuse the same brightness sweep on the empty-to-loaded transition for Channels too?' },
+          { authors: ['stitch-devbot'], unread: 0, time: 'Yesterday', body: 'Build succeeded. Bundle delta: +0.4 kB gzipped.' }
+        ]
+      }
+    };
+
+    const bootScreen = document.getElementById('bootScreen');
+    const messageList = document.querySelector('.message-list');
+    const listLoading = document.getElementById('listLoading');
+    const messagesContainer = document.getElementById('messagesContainer');
+    const modeInfoText = document.getElementById('modeInfoText');
+    const mockStatus = document.getElementById('mockStatus');
+
+    const btnFullSeq = document.getElementById('btnFullSeq');
+    const btnHoldBoot = document.getElementById('btnHoldBoot');
+    const btnHoldList = document.getElementById('btnHoldList');
+    const btnRiseNow = document.getElementById('btnRiseNow');
+    const btnSlowMo = document.getElementById('btnSlowMo');
+    const tabButtons = Array.from(document.querySelectorAll('.nav-tab'));
+
+    let currentTab = 'history';
+    let slowMo = false;
+    let timers = [];
+
+    function clearTimers() {
+      timers.forEach((id) => clearTimeout(id));
+      timers = [];
+    }
+
+    function schedule(fn, ms) {
+      const factor = slowMo ? 2.85 : 1;
+      const id = setTimeout(fn, Math.round(ms * factor));
+      timers.push(id);
+      return id;
+    }
+
+    function setActiveControl(btn) {
+      [btnFullSeq, btnHoldBoot, btnHoldList, btnRiseNow].forEach((b) => {
+        b.classList.toggle('is-active', b === btn);
+      });
+    }
+
+    function formatAuthors(authors) {
+      return authors.map((name) => {
+        if (name === 'seth') return `<span class="author-me">${name}</span>`;
+        if (['claude', 'gpt-5', 'gemini', 'deepseek', 'grok', 'stitch-devbot'].includes(name)) {
+          return `<span class="author-bot">${name}</span>`;
+        }
+        return `<span>${name}</span>`;
+      }).join('<span style="color:var(--color-text-disabled)">, </span>');
+    }
+
+    function renderMessagesForTab(tabKey) {
+      const data = TAB_DATA[tabKey] || TAB_DATA.history;
+      modeInfoText.textContent = data.info;
+      messagesContainer.innerHTML = data.messages.map((m, idx) => `
+        <div class="message-list-item" style="--i: ${Math.min(idx, 6)}">
+          <div class="message-preview-content">
+            <div class="message-header">
+              <div class="author-line">
+                ${m.unread ? `<span class="unread-badge">${m.unread}</span>` : ''}
+                ${formatAuthors(m.authors)}
+              </div>
+              <span class="timestamp">${m.time}</span>
+            </div>
+            <p class="preview-body">${m.body}</p>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function resetListToLoading() {
+      renderMessagesForTab(currentTab);
+      messageList.classList.add('is-clipping');
+      messagesContainer.classList.remove('is-revealed');
+      messagesContainer.classList.add('is-waiting');
+      listLoading.classList.remove('is-fading-out', 'is-gone');
+      // Force layout flush so the off-bottom starting transform is committed
+      void messagesContainer.offsetHeight;
+    }
+
+    function triggerMessagesRise() {
+      // If messages are already revealed, snap back to loading briefly first
+      if (messagesContainer.classList.contains('is-revealed')) {
+        resetListToLoading();
+      }
+      mockStatus.textContent = 'Cross-fading out "Loading..." & rising messages';
+
+      // Start the front-loaded fade-out on "Loading..."
+      listLoading.classList.add('is-fading-out');
+
+      // Tiny 40ms lead so "Loading..." begins receding just as the first card launches
+      schedule(() => {
+        messagesContainer.classList.remove('is-waiting');
+        messagesContainer.classList.add('is-revealed');
+      }, 40);
+
+      schedule(() => {
+        listLoading.classList.add('is-gone');
+      }, 360);
+
+      schedule(() => {
+        messageList.classList.remove('is-clipping');
+        mockStatus.textContent = 'Ready';
+      }, 920);
+    }
+
+    function playFullSequence() {
+      clearTimers();
+      setActiveControl(btnFullSeq);
+      bootScreen.classList.remove('is-hidden');
+      resetListToLoading();
+      mockStatus.textContent = '1/3 Boot screen (logo gradient)';
+
+      // Hold boot screen long enough to see one full sweep
+      schedule(() => {
+        bootScreen.classList.add('is-hidden');
+        mockStatus.textContent = '2/3 Tab view ("Loading...")';
+      }, 2200);
+
+      // Then simulate list API response arriving
+      schedule(() => {
+        triggerMessagesRise();
+      }, 3900);
+    }
+
+    function holdBootScreen() {
+      clearTimers();
+      setActiveControl(btnHoldBoot);
+      bootScreen.classList.remove('is-hidden');
+      resetListToLoading();
+      mockStatus.textContent = 'Inspecting boot logo gradient';
+    }
+
+    function holdTabLoading() {
+      clearTimers();
+      setActiveControl(btnHoldList);
+      bootScreen.classList.add('is-hidden');
+      resetListToLoading();
+      mockStatus.textContent = 'Inspecting tab "Loading..." shimmer';
+    }
+
+    function switchTab(tabKey) {
+      clearTimers();
+      currentTab = tabKey;
+      tabButtons.forEach((b) => {
+        const active = b.dataset.tab === tabKey;
+        b.classList.toggle('active', active);
+        b.setAttribute('aria-selected', String(active));
+      });
+      bootScreen.classList.add('is-hidden');
+      setActiveControl(btnHoldList);
+      resetListToLoading();
+      mockStatus.textContent = `Loading ${tabKey}…`;
+
+      schedule(() => {
+        setActiveControl(btnRiseNow);
+        triggerMessagesRise();
+      }, 1150);
+    }
+
+    btnFullSeq.addEventListener('click', playFullSequence);
+    btnHoldBoot.addEventListener('click', holdBootScreen);
+    btnHoldList.addEventListener('click', holdTabLoading);
+    btnRiseNow.addEventListener('click', () => {
+      clearTimers();
+      setActiveControl(btnRiseNow);
+      bootScreen.classList.add('is-hidden');
+      triggerMessagesRise();
+    });
+
+    btnSlowMo.addEventListener('click', () => {
+      slowMo = !slowMo;
+      btnSlowMo.classList.toggle('is-active', slowMo);
+      btnSlowMo.setAttribute('aria-pressed', String(slowMo));
+      document.documentElement.style.setProperty('--speed', slowMo ? '2.85' : '1');
+    });
+
+    tabButtons.forEach((btn) => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
+    // Kick off the full sequence on initial load
+    playFullSequence();
+  </script>
+</body>
+</html>
