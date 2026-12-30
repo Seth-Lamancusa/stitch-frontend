@@ -65,7 +65,7 @@
         <div class="footer-logo">
           <img src="@/assets/stitch_logo.png" alt="Stitch" class="footer-logo-image" />
           <div class="contact-info">
-            <p>Contact at <a href="mailto:seth@stitch.fyi">seth@stitch.fyi</a></p>
+            <p>Contact at <a href="mailto:support@stitch.fyi">support@stitch.fyi</a></p>
             <p><router-link to="/terms">Terms & Conditions</router-link></p>
           </div>
         </div>

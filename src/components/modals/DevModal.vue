@@ -10,7 +10,7 @@ const emit = defineEmits(['close']);
 const store = useStore();
 const user = computed(() => store.getters['auth/user']);
 const isApiAllowed = computed(() => store.getters['auth/isApiAllowed']);
-const contactSupportHref = 'mailto:seth@stitch.fyi?subject=Stitch%20API%20Access%20Request';
+const contactSupportHref = 'mailto:support@stitch.fyi?subject=Stitch%20API%20Access%20Request';
 const { replaceEndpoint, verifySavedEndpoint } = useAuthentication();
 
 const loading = ref(false);
