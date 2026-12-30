@@ -44,11 +44,88 @@
         filter: contrast(1.5) brightness(1);
         mix-blend-mode: multiply;
       }
+      .boot-logo-stage {
+        position: relative;
+        z-index: 1;
+        width: clamp(148px, 28vw, 224px);
+        aspect-ratio: 1126 / 618;
+        user-select: none;
+        transform: translateY(-2vh);
+      }
+      .boot-logo-base,
+      .boot-logo-sheen {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        display: block;
+        pointer-events: none;
+      }
+      .boot-logo-base {
+        opacity: 0.3;
+        filter: brightness(0.78);
+      }
+      .boot-logo-sheen {
+        opacity: 1;
+        filter: brightness(1.14) drop-shadow(0 0 18px rgba(255, 252, 239, 0.14));
+        -webkit-mask-image: linear-gradient(
+          106deg,
+          rgba(0, 0, 0, 0) 0%,
+          rgba(0, 0, 0, 0) 31%,
+          rgba(0, 0, 0, 0.45) 42%,
+          rgba(0, 0, 0, 1) 50%,
+          rgba(0, 0, 0, 0.45) 58%,
+          rgba(0, 0, 0, 0) 69%,
+          rgba(0, 0, 0, 0) 100%
+        );
+        mask-image: linear-gradient(
+          106deg,
+          rgba(0, 0, 0, 0) 0%,
+          rgba(0, 0, 0, 0) 31%,
+          rgba(0, 0, 0, 0.45) 42%,
+          rgba(0, 0, 0, 1) 50%,
+          rgba(0, 0, 0, 0.45) 58%,
+          rgba(0, 0, 0, 0) 69%,
+          rgba(0, 0, 0, 0) 100%
+        );
+        -webkit-mask-size: 300% 100%;
+        mask-size: 300% 100%;
+        -webkit-mask-repeat: no-repeat;
+        mask-repeat: no-repeat;
+        -webkit-mask-position: 100% 0%;
+        mask-position: 100% 0%;
+        animation: stitch-boot-sweep 2.1s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+      }
+      @keyframes stitch-boot-sweep {
+        0% {
+          -webkit-mask-position: 100% 0%;
+          mask-position: 100% 0%;
+        }
+        100% {
+          -webkit-mask-position: 0% 0%;
+          mask-position: 0% 0%;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .boot-logo-sheen {
+          animation: none;
+          -webkit-mask-image: none;
+          mask-image: none;
+        }
+        .boot-logo-base {
+          opacity: 0.9;
+        }
+      }
     </style>
   </head>
   <body>
     <div id="app">
-      <div class="boot-fallback">
+      <div class="boot-fallback" role="status" aria-label="Loading Stitch">
+        <div class="boot-logo-stage">
+          <img class="boot-logo-base" src="/src/assets/stitch_logo.png" alt="Stitch">
+          <img class="boot-logo-sheen" src="/src/assets/stitch_logo.png" alt="" aria-hidden="true">
+        </div>
         <noscript>
           <strong>We're sorry but Stitch doesn't work properly without JavaScript enabled. Please enable it to continue.</strong>
         </noscript>

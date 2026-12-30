@@ -107,6 +107,12 @@ const skipActivateLoad = ref(false);
 
 const isLocalMode = computed(() => ['saved', 'similar', 'public', 'history', 'timeline', 'incoming-links', 'outgoing-links', 'custom'].includes(props.mode));
 const requiresAuth = computed(() => ['inbox', 'saved', 'history', 'timeline'].includes(props.mode));
+const isTabListMode = computed(() => ['inbox', 'public', 'history', 'saved', 'timeline'].includes(props.mode));
+
+// Initial tab loading shimmer + bottom-rise reveal state
+const isRisingWave = ref(false);
+let sawInitialLoading = false;
+let riseClearTimer = null;
 
 // Reference to the message list container for scroll detection
 const messageListRef = ref(null);
@@ -173,6 +179,12 @@ const threads = computed(() => {
 const shouldShowLoadingIndicator = computed(() => {
   if (requiresAuth.value && !user.value) return false;
   return isLoading.value || !isAllLoaded.value;
+});
+
+// Full-stage "Loading..." shimmer when fetching the initial page of an empty list
+const isInitialLoading = computed(() => {
+  if (requiresAuth.value && !user.value) return false;
+  return isLoading.value && threads.value.length === 0;
 });
 
 // Empty state only shows if we've loaded and have no messages
@@ -688,6 +700,41 @@ if (props.mode === 'custom') {
   isLoading.value = true;
 }
 
+watch(
+  isInitialLoading,
+  (loading) => {
+    if (loading) {
+      sawInitialLoading = true;
+      if (riseClearTimer) {
+        clearTimeout(riseClearTimer);
+        riseClearTimer = null;
+      }
+      isRisingWave.value = false;
+    }
+  },
+  { immediate: true, flush: 'sync' }
+);
+
+watch(
+  () => threads.value.length,
+  (newLen, oldLen) => {
+    if (newLen > 0 && (oldLen || 0) === 0 && isTabListMode.value && sawInitialLoading) {
+      sawInitialLoading = false;
+      isRisingWave.value = true;
+      if (riseClearTimer) clearTimeout(riseClearTimer);
+      riseClearTimer = setTimeout(() => {
+        isRisingWave.value = false;
+        riseClearTimer = null;
+      }, 960);
+    } else if (newLen === 0 && riseClearTimer) {
+      clearTimeout(riseClearTimer);
+      riseClearTimer = null;
+      isRisingWave.value = false;
+    }
+  },
+  { flush: 'sync' }
+);
+
 onMounted(() => {
   listActive.value = true;
   skipActivateLoad.value = true;
@@ -708,6 +755,11 @@ onActivated(() => {
 
 onDeactivated(() => {
   listActive.value = false;
+  if (riseClearTimer) {
+    clearTimeout(riseClearTimer);
+    riseClearTimer = null;
+  }
+  isRisingWave.value = false;
   persistLocalListCache();
 });
 
@@ -773,6 +825,7 @@ onUnmounted(() => {
   requestSerial += 1;
   isLoading.value = false;
   if (inboxLiveTimer) clearTimeout(inboxLiveTimer);
+  if (riseClearTimer) clearTimeout(riseClearTimer);
   store.dispatch('navigation/closeActiveActionBar');
 });
 
@@ -910,7 +963,7 @@ const handleLinkDelete = async (linkData) => {
 </script>
 
 <template>
-  <div class="message-list" ref="messageListRef">
+  <div class="message-list" :class="{ 'is-tab-mode': isTabListMode }" ref="messageListRef">
     <!-- Debug Panel
     <div class="debug-panel" style="background: #f0f0f0; padding: 10px; margin: 10px; border: 1px solid #ccc; font-family: monospace;">
       <h4>Debug Info:</h4>
@@ -972,74 +1025,87 @@ const handleLinkDelete = async (linkData) => {
       <p>{{ emptyStateMessage }}</p>
     </div>
 
-    <!-- Messages container -->
-    <div class="messages-container">
-      <!-- Login/register prompt for saved/inbox when logged out -->
-      <div v-if="shouldShowLoginMessage" class="empty-state">
-        <p>{{ loginPromptMessage }}</p>
-      </div>
+    <!-- List stage: initial "Loading..." cross-fade overlay + rising messages -->
+    <div class="list-stage" :class="{ 'is-rising': isRisingWave, 'is-tab-mode': isTabListMode }">
+      <Transition name="list-loading-fade">
+        <div
+          v-if="isInitialLoading"
+          class="list-loading-overlay"
+          :class="{ 'is-tab-mode': isTabListMode }"
+          role="status"
+          aria-live="polite"
+        >
+          <span class="loading-word">Loading...</span>
+        </div>
+      </Transition>
 
-      <!-- Messages list - now using MessagePreview component -->
-      <div 
-        v-for="thread in threads" 
-        :key="thread.link_uid ? `${thread.id}:${thread.link_uid}` : thread.id" 
-        class="message-list-item"
-        :class="{ 'selectable': selectable, 'link-mode': isLinkMode }"
-      >
-        <!-- Link delete button - positioned outside MessagePreview -->
-        <button 
-          v-if="isLinkMode && canRemoveLink(thread)"
-          @click.stop="handleLinkDelete({
-            messageId: thread.id,
-            linkType: linkType,
-            sourceMessageId: sourceMessageId
-          })"
-          class="link-delete-button"
-          :class="{ 'loading': deletingLinkId === thread.id }"
-          :disabled="deletingLinkId === thread.id"
-          :title="deletingLinkId === thread.id ? 'Deleting...' : `Remove ${linkType} link`"
+      <!-- Messages container -->
+      <div class="messages-container" :class="{ 'is-rising': isRisingWave }">
+        <!-- Login/register prompt for saved/inbox when logged out -->
+        <div v-if="shouldShowLoginMessage" class="empty-state">
+          <p>{{ loginPromptMessage }}</p>
+        </div>
+
+        <!-- Messages list - now using MessagePreview component -->
+        <div 
+          v-for="(thread, index) in threads" 
+          :key="thread.link_uid ? `${thread.id}:${thread.link_uid}` : thread.id" 
+          class="message-list-item"
+          :class="{ 'selectable': selectable, 'link-mode': isLinkMode }"
+          :style="isRisingWave ? { '--rise-index': Math.min(index, 6) } : null"
         >
-          <div v-if="deletingLinkId === thread.id" class="delete-spinner"></div>
-          <span v-else class="delete-icon">🗑️</span>
-        </button>
+          <!-- Link delete button - positioned outside MessagePreview -->
+          <button 
+            v-if="isLinkMode && canRemoveLink(thread)"
+            @click.stop="handleLinkDelete({
+              messageId: thread.id,
+              linkType: linkType,
+              sourceMessageId: sourceMessageId
+            })"
+            class="link-delete-button"
+            :class="{ 'loading': deletingLinkId === thread.id }"
+            :disabled="deletingLinkId === thread.id"
+            :title="deletingLinkId === thread.id ? 'Deleting...' : `Remove ${linkType} link`"
+          >
+            <div v-if="deletingLinkId === thread.id" class="delete-spinner"></div>
+            <span v-else class="delete-icon">🗑️</span>
+          </button>
+          
+          <MessagePreview
+            :message="thread"
+            :displayMode="'preview'"
+            :selectable="selectable"
+            :selected="selectedMessageIds.has(thread.id)"
+            :compact="compact"
+            :currentTab="activeTab"
+            @delete="handleDeleteRequest"
+            @navigate="viewMessage"
+            @selectionToggled="handleMessageSelection"
+          />
+        </div>
         
-        <MessagePreview
-          :message="thread"
-          :displayMode="'preview'"
-          :selectable="selectable"
-          :selected="selectedMessageIds.has(thread.id)"
-          :compact="compact"
-          :currentTab="activeTab"
-          @delete="handleDeleteRequest"
-          @navigate="viewMessage"
-          @selectionToggled="handleMessageSelection"
-        />
-      </div>
-      
-      <!-- Loading indicator -->
-      <div 
-        v-if="shouldShowLoadingIndicator" 
-        ref="loadingIndicatorRef"
-        class="loading-indicator" 
-        :class="{ 'full-height': threads.length === 0, 'loading': isLoading }"
-      >
-        <div class="loading-spinner" v-if="isLoading"></div>
-        <p v-if="isLoading">{{ 
-          threads.length === 0 ? 'Loading messages...' : 'Loading more messages...' 
-        }}</p>
-        <button 
-          v-else 
-          @click="loadMore" 
-          class="load-more-button"
-          :disabled="isLoading"
+        <!-- Pagination / Load more indicator (shown once initial list is populated) -->
+        <div 
+          v-if="shouldShowLoadingIndicator && !isInitialLoading" 
+          ref="loadingIndicatorRef"
+          class="loading-indicator" 
+          :class="{ 'full-height': threads.length === 0, 'loading': isLoading }"
         >
-          Load More Messages
-        </button>
-      </div>
-      
-      <!-- End of results message when all messages are loaded -->
-      <div v-if="!isLoading && isAllLoaded && threads.length > 0" class="end-of-results">
-        <p>No more messages to load</p>
+          <span v-if="isLoading" class="loading-word loading-word--inline">Loading...</span>
+          <button 
+            v-else 
+            @click="loadMore" 
+            class="load-more-button"
+            :disabled="isLoading"
+          >
+            Load More Messages
+          </button>
+        </div>
+        
+        <!-- End of results message when all messages are loaded -->
+        <div v-if="!isLoading && isAllLoaded && threads.length > 0" class="end-of-results">
+          <p>No more messages to load</p>
+        </div>
       </div>
     </div>
 
@@ -1066,6 +1132,132 @@ const handleLinkDelete = async (linkData) => {
   width: 100%; /* Ensure it respects parent width */
   max-width: 100vw; /* Never exceed viewport width */
   box-sizing: border-box; /* Include padding in width calculation */
+}
+
+.message-list.is-tab-mode {
+  min-height: 100%;
+}
+
+.list-stage {
+  position: relative;
+  flex: 1;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.list-stage.is-tab-mode {
+  min-height: 360px;
+}
+
+.list-stage.is-rising {
+  overflow: clip;
+}
+
+.list-loading-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.list-loading-overlay.is-tab-mode {
+  padding-bottom: 12vh;
+}
+
+.list-loading-overlay:not(.is-tab-mode) {
+  position: relative;
+  min-height: 160px;
+}
+
+.list-loading-fade-enter-active {
+  transition:
+    opacity 180ms ease-out,
+    transform 180ms ease-out;
+}
+
+.list-loading-fade-enter-from {
+  opacity: 0;
+  transform: translateY(4px);
+}
+
+.list-loading-fade-leave-active {
+  transition:
+    opacity 340ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 340ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.list-loading-fade-leave-to {
+  opacity: 0;
+  transform: translateY(-8px) scale(0.985);
+}
+
+.loading-word {
+  font-size: 1.05rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  background-image: linear-gradient(
+    106deg,
+    rgba(243, 236, 220, 0.28) 0%,
+    rgba(243, 236, 220, 0.28) 32%,
+    rgba(255, 252, 239, 0.72) 44%,
+    rgba(255, 252, 239, 1) 50%,
+    rgba(255, 252, 239, 0.72) 56%,
+    rgba(243, 236, 220, 0.28) 68%,
+    rgba(243, 236, 220, 0.28) 100%
+  );
+  background-size: 300% 100%;
+  background-position: 100% 0%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: list-text-brightness-sweep 2.1s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+}
+
+.loading-word--inline {
+  font-size: 0.92rem;
+}
+
+@keyframes list-text-brightness-sweep {
+  0% { background-position: 100% 0%; }
+  100% { background-position: 0% 0%; }
+}
+
+.messages-container.is-rising .message-list-item {
+  animation-name: message-rise-in;
+  animation-duration: 640ms;
+  animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  animation-delay: calc(40ms + var(--rise-index, 0) * 38ms);
+  animation-fill-mode: both;
+  will-change: transform, opacity;
+}
+
+@keyframes message-rise-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, calc(100vh + 40px), 0);
+  }
+  32% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading-word {
+    animation: none;
+    background-image: none;
+    color: var(--color-text-secondary);
+  }
+  .messages-container.is-rising .message-list-item {
+    animation: none;
+  }
 }
 
 .login-message {
