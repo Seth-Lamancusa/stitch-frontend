@@ -3,6 +3,7 @@ import { ref, onMounted, onUnmounted, watch, computed } from 'vue';
 import { useStore } from 'vuex';
 import { useAuthentication } from '@/composables/useAuthentication';
 import ApiKeysService from '@/services/ApiKeysService';
+import BotAdminService from '@/services/BotAdminService';
 
 const props = defineProps({ isOpen: Boolean });
 const emit = defineEmits(['close']);
@@ -109,6 +110,320 @@ const verifyButtonLabel = computed(() => {
   return 'Verify';
 });
 
+// Tabs: 'account' | 'bots'
+const activeTab = ref('account');
+
+// Own account webhook test / pause / deliveries
+const myNotify = ref(true);
+const myPauseBusy = ref(false);
+const myTesting = ref(false);
+const myTestResult = ref(null);
+const myDeliveries = ref([]);
+const myDeliveriesLoading = ref(false);
+
+async function loadMyEndpointExtras() {
+  try {
+    const status = await BotAdminService.getMyEndpoint();
+    myNotify.value = status?.notify !== false;
+  } catch (_) {}
+  await loadMyDeliveries();
+}
+
+async function loadMyDeliveries() {
+  try {
+    myDeliveriesLoading.value = true;
+    myDeliveries.value = await BotAdminService.listMyDeliveries(25);
+  } catch (_) {
+    myDeliveries.value = [];
+  } finally {
+    myDeliveriesLoading.value = false;
+  }
+}
+
+async function toggleMyPause() {
+  if (!hasSavedEndpoint.value || myPauseBusy.value) return;
+  try {
+    myPauseBusy.value = true;
+    const res = await BotAdminService.updateMyEndpoint({ notify: !myNotify.value });
+    myNotify.value = !!res?.notify;
+  } catch (e) {
+    endpointVerificationMessage.value = e?.response?.data?.detail || e?.message || 'Failed to update pause state';
+  } finally {
+    myPauseBusy.value = false;
+  }
+}
+
+async function sendMyTestWebhook() {
+  if (!hasSavedEndpoint.value || myTesting.value) return;
+  try {
+    myTesting.value = true;
+    myTestResult.value = null;
+    myTestResult.value = await BotAdminService.testMyEndpoint();
+    await loadMyDeliveries();
+  } catch (e) {
+    myTestResult.value = {
+      ok: false,
+      outcome: 'error',
+      error_snippet: e?.response?.data?.detail || e?.message || 'Test failed',
+    };
+  } finally {
+    myTesting.value = false;
+  }
+}
+
+// ---- Managed bots (manager-scoped, no session switch required) ----
+const managedBots = ref([]);
+const managedBotsLoading = ref(false);
+const managedError = ref('');
+const selectedBotUid = ref('');
+
+// Add-a-bot form
+const showAddBot = ref(false);
+const newBotName = ref('');
+const newBotTag = ref('');
+const newBotEndpoint = ref('');
+const newBotPrivate = ref(true);
+const newBotGenSecret = ref(true);
+const creatingBot = ref(false);
+const createdBotBanner = ref(null); // { uid, user_tag, signing_secret, endpoint_verified, verification_error }
+
+// Selected bot detail state
+const botEndpoint = ref('');
+const botEndpointStatus = ref({ verified: false, notify: true, has_signing_secret: false });
+const botEndpointMsg = ref('');
+const botSavingEndpoint = ref(false);
+const botVerifying = ref(false);
+const botTesting = ref(false);
+const botTestResult = ref(null);
+const botDeliveries = ref([]);
+const botDeliveriesLoading = ref(false);
+const botRevealedSecret = ref('');
+const botKeys = ref([]);
+const botKeysLoading = ref(false);
+const botNewKeyLabel = ref('');
+const botNewKeyScopes = ref('');
+const botNewKeyExpires = ref(utcDateOffset(90));
+const botCreatingKey = ref(false);
+const botCreatedKeyToken = ref('');
+const copiedTag = ref('');
+
+const selectedBot = computed(() => managedBots.value.find(b => b.uid === selectedBotUid.value) || null);
+
+async function copySimple(text, key) {
+  if (!text) return;
+  try {
+    await navigator.clipboard.writeText(text);
+    copiedTag.value = key;
+    setTimeout(() => { if (copiedTag.value === key) copiedTag.value = ''; }, FLASH_MS);
+  } catch (_) {}
+}
+
+async function loadManagedBots() {
+  try {
+    managedBotsLoading.value = true;
+    managedError.value = '';
+    managedBots.value = await BotAdminService.listManagedUsers();
+    if (managedBots.value.length && !managedBots.value.some(b => b.uid === selectedBotUid.value)) {
+      selectedBotUid.value = managedBots.value[0].uid;
+      await loadSelectedBotDetails();
+    } else if (!managedBots.value.length) {
+      selectedBotUid.value = '';
+      showAddBot.value = true;
+    }
+  } catch (e) {
+    managedError.value = e?.response?.data?.detail || e?.message || 'Failed to load bots';
+  } finally {
+    managedBotsLoading.value = false;
+  }
+}
+
+async function selectBot(uid) {
+  selectedBotUid.value = uid;
+  botEndpointMsg.value = '';
+  botTestResult.value = null;
+  botRevealedSecret.value = '';
+  botCreatedKeyToken.value = '';
+  await loadSelectedBotDetails();
+}
+
+async function loadSelectedBotDetails() {
+  const uid = selectedBotUid.value;
+  if (!uid) return;
+  try {
+    const [ep, deliveries, botKeyList] = await Promise.all([
+      BotAdminService.getManagedEndpoint(uid),
+      BotAdminService.listManagedDeliveries(uid, 25),
+      isApiAllowed.value ? BotAdminService.listManagedKeys(uid) : Promise.resolve([]),
+    ]);
+    botEndpoint.value = ep?.url || '';
+    botEndpointStatus.value = {
+      verified: !!ep?.verified,
+      notify: ep?.notify !== false,
+      has_signing_secret: !!ep?.has_signing_secret,
+    };
+    botDeliveries.value = deliveries || [];
+    botKeys.value = botKeyList || [];
+  } catch (e) {
+    managedError.value = e?.response?.data?.detail || e?.message || 'Failed to load bot details';
+  }
+}
+
+async function createNewBot() {
+  if (!newBotName.value.trim() || !newBotTag.value.trim() || creatingBot.value) return;
+  try {
+    creatingBot.value = true;
+    managedError.value = '';
+    createdBotBanner.value = null;
+    const created = await BotAdminService.createManagedBot({
+      display_name: newBotName.value,
+      user_tag: newBotTag.value,
+      endpoint_url: newBotEndpoint.value,
+      private_account: newBotPrivate.value,
+      is_bot: true,
+      generate_signing_secret: newBotGenSecret.value,
+    });
+    createdBotBanner.value = created;
+    newBotName.value = '';
+    newBotTag.value = '';
+    newBotEndpoint.value = '';
+    showAddBot.value = false;
+    await loadManagedBots();
+    if (created?.uid) {
+      await selectBot(created.uid);
+    }
+  } catch (e) {
+    managedError.value = e?.response?.data?.detail || e?.message || 'Failed to create bot';
+  } finally {
+    creatingBot.value = false;
+  }
+}
+
+async function saveBotEndpoint(generateSecret = false) {
+  const uid = selectedBotUid.value;
+  if (!uid || !botEndpoint.value.trim() || botSavingEndpoint.value) return;
+  try {
+    botSavingEndpoint.value = true;
+    botEndpointMsg.value = '';
+    const res = await BotAdminService.updateManagedEndpoint(uid, {
+      url: botEndpoint.value.trim(),
+      generate_signing_secret: generateSecret,
+    });
+    botEndpointStatus.value = {
+      verified: !!res?.verified,
+      notify: res?.notify !== false,
+      has_signing_secret: !!res?.has_signing_secret,
+    };
+    if (res?.signing_secret) {
+      botRevealedSecret.value = res.signing_secret;
+    }
+    botEndpointMsg.value = res?.verified
+      ? 'Endpoint verified'
+      : `Saved. Verification failed: ${res?.verification_error || 'nonce_mismatch'}`;
+    botDeliveries.value = await BotAdminService.listManagedDeliveries(uid, 25);
+  } catch (e) {
+    botEndpointMsg.value = e?.response?.data?.detail || e?.message || 'Failed to update endpoint';
+  } finally {
+    botSavingEndpoint.value = false;
+  }
+}
+
+async function toggleBotPause() {
+  const uid = selectedBotUid.value;
+  if (!uid || !botEndpoint.value.trim()) return;
+  try {
+    const res = await BotAdminService.updateManagedEndpoint(uid, {
+      notify: !botEndpointStatus.value.notify,
+    });
+    botEndpointStatus.value.notify = !!res?.notify;
+  } catch (e) {
+    botEndpointMsg.value = e?.response?.data?.detail || e?.message || 'Failed to toggle pause';
+  }
+}
+
+async function verifyBotEndpoint() {
+  const uid = selectedBotUid.value;
+  if (!uid || botVerifying.value) return;
+  try {
+    botVerifying.value = true;
+    botEndpointMsg.value = '';
+    const res = await BotAdminService.verifyManagedEndpoint(uid);
+    botEndpointStatus.value.verified = !!res?.verified;
+    botEndpointMsg.value = 'Endpoint verified';
+  } catch (e) {
+    botEndpointMsg.value = `Verification failed: ${e?.response?.data?.detail || e?.message || 'nonce_mismatch'}`;
+  } finally {
+    botVerifying.value = false;
+    botDeliveries.value = await BotAdminService.listManagedDeliveries(uid, 25).catch(() => botDeliveries.value);
+  }
+}
+
+async function sendBotTestWebhook() {
+  const uid = selectedBotUid.value;
+  if (!uid || botTesting.value) return;
+  try {
+    botTesting.value = true;
+    botTestResult.value = null;
+    botTestResult.value = await BotAdminService.testManagedEndpoint(uid);
+    botDeliveries.value = await BotAdminService.listManagedDeliveries(uid, 25);
+  } catch (e) {
+    botTestResult.value = {
+      ok: false,
+      outcome: 'error',
+      error_snippet: e?.response?.data?.detail || e?.message || 'Test failed',
+    };
+  } finally {
+    botTesting.value = false;
+  }
+}
+
+async function refreshBotDeliveries() {
+  const uid = selectedBotUid.value;
+  if (!uid) return;
+  try {
+    botDeliveriesLoading.value = true;
+    botDeliveries.value = await BotAdminService.listManagedDeliveries(uid, 25);
+  } finally {
+    botDeliveriesLoading.value = false;
+  }
+}
+
+async function createBotKey() {
+  const uid = selectedBotUid.value;
+  if (!uid || !isApiAllowed.value || botCreatingKey.value) return;
+  try {
+    botCreatingKey.value = true;
+    managedError.value = '';
+    botCreatedKeyToken.value = '';
+    const res = await BotAdminService.createManagedKey(uid, {
+      label: botNewKeyLabel.value.trim(),
+      scopes_cap: botNewKeyScopes.value.trim() || undefined,
+      expires_at: botNewKeyExpires.value || undefined,
+    });
+    botCreatedKeyToken.value = res?.api_key || '';
+    botNewKeyLabel.value = '';
+    botNewKeyScopes.value = '';
+    botKeys.value = await BotAdminService.listManagedKeys(uid);
+  } catch (e) {
+    managedError.value = expiryErrorMessage(e);
+  } finally {
+    botCreatingKey.value = false;
+  }
+}
+
+async function revokeBotKey(keyId) {
+  const uid = selectedBotUid.value;
+  if (!uid || !isApiAllowed.value) return;
+  try {
+    botKeysLoading.value = true;
+    await BotAdminService.revokeManagedKey(uid, keyId);
+    botKeys.value = await BotAdminService.listManagedKeys(uid);
+  } catch (e) {
+    managedError.value = e?.response?.data?.detail || e?.message || 'Failed to revoke key';
+  } finally {
+    botKeysLoading.value = false;
+  }
+}
+
 // Mobile detection (600px breakpoint)
 const isMobile = ref(window.innerWidth <= 600);
 
@@ -121,6 +436,8 @@ onMounted(() => {
   if (props.isOpen) {
     if (isApiAllowed.value) loadKeys();
     resetDevForm();
+    loadMyEndpointExtras();
+    if (!isManaged.value) loadManagedBots();
   }
 });
 
@@ -214,6 +531,8 @@ async function revoke(credId) {
 watch(() => props.isOpen, (open) => {
   if (open) {
     resetDevForm();
+    loadMyEndpointExtras();
+    if (!isManaged.value) loadManagedBots();
     if (isApiAllowed.value) {
       loadKeys();
     } else {
@@ -301,8 +620,11 @@ async function saveEndpoint() {
         endpointVerificationMessage.value = 'Endpoint verified';
         flashVerifySuccess();
       } else if (result && (result.verified === false || result.endpoint_verified === false)) {
-        endpointVerificationMessage.value = 'Saved. Verification failed — click Verify to retry.';
+        endpointVerificationMessage.value = result.verification_error
+          ? `Saved. Verification failed: ${result.verification_error}`
+          : 'Saved. Verification failed — click Verify to retry.';
       }
+      await loadMyDeliveries();
     }
   } catch (e) {
     endpointVerificationMessage.value = e.message || 'Failed to update endpoint';
@@ -325,7 +647,10 @@ async function verifyEndpointFlow() {
     if (next !== saved) {
       const result = await replaceEndpoint(next);
       if (!result.verified) {
-        endpointVerificationMessage.value = 'Saved. Verification failed — click Verify to retry.';
+        endpointVerificationMessage.value = result.verification_error
+          ? `Saved. Verification failed: ${result.verification_error}`
+          : 'Saved. Verification failed — click Verify to retry.';
+        await loadMyDeliveries();
         return;
       }
     } else {
@@ -333,8 +658,10 @@ async function verifyEndpointFlow() {
     }
     endpointVerificationMessage.value = 'Endpoint verified';
     flashVerifySuccess();
+    await loadMyDeliveries();
   } catch (e) {
-    endpointVerificationMessage.value = e.message || 'Failed to verify endpoint';
+    endpointVerificationMessage.value = e?.response?.data?.detail || e.message || 'Failed to verify endpoint';
+    await loadMyDeliveries();
   } finally {
     verifyingEndpoint.value = false;
   }
@@ -398,7 +725,30 @@ async function setOrRotateSigningSecret() {
             <a class="verify-link" href="#" @click.prevent="emit('close')">Verify now</a>
           </div>
 
-          <div class="modal-content">
+          <div v-if="!isManaged" class="dev-tabs" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              class="dev-tab"
+              :class="{ active: activeTab === 'account' }"
+              :aria-selected="activeTab === 'account'"
+              @click="activeTab = 'account'"
+            >
+              This account
+            </button>
+            <button
+              type="button"
+              role="tab"
+              class="dev-tab"
+              :class="{ active: activeTab === 'bots' }"
+              :aria-selected="activeTab === 'bots'"
+              @click="activeTab = 'bots'; loadManagedBots()"
+            >
+              My bots ({{ managedBots.length }})
+            </button>
+          </div>
+
+          <div v-if="activeTab === 'account'" class="modal-content">
             <div v-if="errorMessage" class="error">{{ errorMessage }}</div>
 
             <section class="panel">
@@ -468,6 +818,55 @@ async function setOrRotateSigningSecret() {
                 <div class="field-hint">This value is write-only and cannot be viewed again after dismissal.</div>
                 <div class="field-hint">Requests will include headers X-Stitch-Timestamp and X-Stitch-Signature.</div>
                 <div class="error" v-if="secretError">{{ secretError }}</div>
+              </div>
+
+              <div v-if="hasSavedEndpoint" class="field">
+                <span class="field-label">Delivery controls &amp; test</span>
+                <div class="field-row wrap">
+                  <button
+                    class="btn secondary"
+                    type="button"
+                    :disabled="myTesting"
+                    @click="sendMyTestWebhook"
+                  >
+                    {{ myTesting ? 'Sending test…' : 'Send test webhook' }}
+                  </button>
+                  <button
+                    class="btn secondary"
+                    type="button"
+                    :disabled="myPauseBusy"
+                    @click="toggleMyPause"
+                  >
+                    {{ myNotify ? 'Pause deliveries' : 'Resume deliveries' }}
+                  </button>
+                  <span v-if="!myNotify" class="status-badge paused">Paused</span>
+                </div>
+                <div v-if="myTestResult" class="test-result" :class="{ ok: myTestResult.ok }">
+                  <strong>{{ myTestResult.ok ? 'Delivered' : 'Failed' }}</strong>
+                  <span v-if="myTestResult.status_code"> · HTTP {{ myTestResult.status_code }}</span>
+                  <span v-if="myTestResult.latency_ms != null"> · {{ myTestResult.latency_ms }}ms</span>
+                  <span v-if="myTestResult.error_snippet"> — {{ myTestResult.error_snippet }}</span>
+                </div>
+              </div>
+
+              <div v-if="hasSavedEndpoint || myDeliveries.length" class="field">
+                <div class="deliveries-header">
+                  <span class="field-label">Recent deliveries</span>
+                  <button class="btn secondary btn-xs" type="button" :disabled="myDeliveriesLoading" @click="loadMyDeliveries">
+                    {{ myDeliveriesLoading ? 'Refreshing…' : 'Refresh' }}
+                  </button>
+                </div>
+                <div v-if="!myDeliveries.length" class="field-hint">No recent webhook deliveries recorded yet.</div>
+                <div v-else class="deliveries-list">
+                  <div v-for="d in myDeliveries" :key="d.id" class="delivery-row">
+                    <span class="delivery-kind mono">{{ d.kind }}</span>
+                    <span class="delivery-outcome" :class="d.outcome">{{ d.outcome }}</span>
+                    <span class="mono">{{ d.status_code || '—' }}</span>
+                    <span class="mono">{{ d.latency_ms != null ? `${d.latency_ms}ms` : '—' }}</span>
+                    <span class="delivery-time mono">{{ formatStamp(d.created_at) }}</span>
+                    <div v-if="d.error_snippet" class="delivery-err mono">{{ d.error_snippet }}</div>
+                  </div>
+                </div>
               </div>
             </section>
 
@@ -541,6 +940,215 @@ async function setOrRotateSigningSecret() {
                 </div>
               </div>
             </div>
+          </div>
+
+          <!-- My Bots tab -->
+          <div v-else class="modal-content">
+            <div v-if="managedError" class="error">{{ managedError }}</div>
+
+            <div v-if="createdBotBanner" class="callout reveal">
+              <div class="note">Bot <strong>@{{ createdBotBanner.user_tag }}</strong> created (UID: <code class="mono">{{ createdBotBanner.uid }}</code>).</div>
+              <div v-if="createdBotBanner.signing_secret" class="field">
+                <div class="note">Copy your webhook signing secret now (shown once):</div>
+                <input readonly :value="createdBotBanner.signing_secret" class="mono" />
+                <div class="reveal-actions">
+                  <button class="btn secondary" type="button" @click="copySimple(createdBotBanner.signing_secret, 'new_bot_secret')">
+                    {{ copiedTag === 'new_bot_secret' ? 'Copied' : 'Copy secret' }}
+                  </button>
+                  <button class="btn secondary" type="button" @click="createdBotBanner = null">Dismiss</button>
+                </div>
+              </div>
+              <div v-if="createdBotBanner.endpoint_verified === true" class="field-hint">Webhook endpoint verified.</div>
+              <div v-else-if="createdBotBanner.endpoint_verified === false" class="field-hint">
+                Webhook verification failed: {{ createdBotBanner.verification_error || 'nonce_mismatch' }}
+              </div>
+            </div>
+
+            <section class="panel">
+              <div class="panel-header bot-header-row">
+                <div>
+                  <h4>Managed bots</h4>
+                  <p>Create and configure bots without switching your browser session. Managers can read private messages sent to their bots.</p>
+                </div>
+                <button class="btn primary" type="button" @click="showAddBot = !showAddBot">
+                  {{ showAddBot ? 'Cancel' : '+ Add a bot' }}
+                </button>
+              </div>
+
+              <div v-if="showAddBot" class="add-bot-form">
+                <div class="create-grid">
+                  <div class="field">
+                    <label for="newBotName">Display name</label>
+                    <input id="newBotName" v-model="newBotName" placeholder="e.g. Ruby" />
+                  </div>
+                  <div class="field">
+                    <label for="newBotTag">Bot tag</label>
+                    <input id="newBotTag" v-model="newBotTag" placeholder="e.g. ruby" />
+                  </div>
+                  <div class="field">
+                    <label for="newBotEndpoint">Webhook URL (optional)</label>
+                    <input id="newBotEndpoint" v-model="newBotEndpoint" placeholder="https://bot.example.com/messages" />
+                  </div>
+                </div>
+                <div class="field-row wrap">
+                  <label class="checkbox-label">
+                    <input type="checkbox" v-model="newBotPrivate" />
+                    Private bot (only managers &amp; accepted connections can message it)
+                  </label>
+                  <label class="checkbox-label">
+                    <input type="checkbox" v-model="newBotGenSecret" />
+                    Generate HMAC signing secret
+                  </label>
+                </div>
+                <div class="actions">
+                  <button
+                    class="btn primary"
+                    type="button"
+                    :disabled="creatingBot || !newBotName.trim() || !newBotTag.trim()"
+                    @click="createNewBot"
+                  >
+                    {{ creatingBot ? 'Creating…' : 'Create bot' }}
+                  </button>
+                </div>
+              </div>
+
+              <div v-if="managedBotsLoading" class="field-hint">Loading bots…</div>
+              <div v-else-if="managedBots.length" class="bot-selector-row">
+                <button
+                  v-for="b in managedBots"
+                  :key="b.uid"
+                  type="button"
+                  class="bot-chip"
+                  :class="{ active: b.uid === selectedBotUid }"
+                  @click="selectBot(b.uid)"
+                >
+                  <span>{{ b.display_name || b.user_tag }}</span>
+                  <span class="mono">@{{ b.user_tag }}</span>
+                </button>
+              </div>
+              <div v-else class="field-hint">No managed bots yet. Click "+ Add a bot" to create one.</div>
+            </section>
+
+            <section v-if="selectedBot" class="panel">
+              <div class="panel-header">
+                <h4>{{ selectedBot.display_name }} (@{{ selectedBot.user_tag }})</h4>
+                <div class="field-row wrap">
+                  <span class="field-hint inline">UID: <code class="mono">{{ selectedBot.uid }}</code></span>
+                  <button class="btn secondary btn-xs" type="button" @click="copySimple(selectedBot.uid, 'bot_uid')">
+                    {{ copiedTag === 'bot_uid' ? 'Copied' : 'Copy UID' }}
+                  </button>
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="botEndpointUrl">Webhook URL</label>
+                <div class="field-row">
+                  <input id="botEndpointUrl" v-model="botEndpoint" placeholder="https://bot.example.com/messages" />
+                  <span v-if="botEndpointStatus.verified" class="status-badge ok">Verified</span>
+                  <span v-if="botEndpoint && !botEndpointStatus.notify" class="status-badge paused">Paused</span>
+                  <button class="btn secondary" type="button" :disabled="botSavingEndpoint || !botEndpoint.trim()" @click="saveBotEndpoint(false)">
+                    {{ botSavingEndpoint ? 'Saving…' : 'Save' }}
+                  </button>
+                </div>
+              </div>
+
+              <div class="field-row wrap">
+                <button class="btn secondary" type="button" :disabled="botVerifying || !botEndpoint.trim()" @click="verifyBotEndpoint">
+                  {{ botVerifying ? 'Verifying…' : 'Verify' }}
+                </button>
+                <button class="btn secondary" type="button" :disabled="botSavingEndpoint || !botEndpoint.trim()" @click="saveBotEndpoint(true)">
+                  {{ botEndpointStatus.has_signing_secret ? 'Rotate secret' : 'Generate secret' }}
+                </button>
+                <button class="btn secondary" type="button" :disabled="botTesting || !botEndpoint.trim()" @click="sendBotTestWebhook">
+                  {{ botTesting ? 'Sending test…' : 'Send test webhook' }}
+                </button>
+                <button class="btn secondary" type="button" :disabled="!botEndpoint.trim()" @click="toggleBotPause">
+                  {{ botEndpointStatus.notify ? 'Pause bot' : 'Resume bot' }}
+                </button>
+              </div>
+
+              <div v-if="botEndpointMsg" class="verification-message" :class="{ ok: botEndpointMsg === 'Endpoint verified' }">
+                {{ botEndpointMsg }}
+              </div>
+
+              <div v-if="botTestResult" class="test-result" :class="{ ok: botTestResult.ok }">
+                <strong>{{ botTestResult.ok ? 'Delivered' : 'Failed' }}</strong>
+                <span v-if="botTestResult.status_code"> · HTTP {{ botTestResult.status_code }}</span>
+                <span v-if="botTestResult.latency_ms != null"> · {{ botTestResult.latency_ms }}ms</span>
+                <span v-if="botTestResult.error_snippet"> — {{ botTestResult.error_snippet }}</span>
+              </div>
+
+              <div v-if="botRevealedSecret" class="callout reveal">
+                <div class="note">Copy signing secret now (shown once):</div>
+                <input readonly :value="botRevealedSecret" class="mono" />
+                <div class="reveal-actions">
+                  <button class="btn secondary" type="button" @click="copySimple(botRevealedSecret, 'bot_secret')">
+                    {{ copiedTag === 'bot_secret' ? 'Copied' : 'Copy' }}
+                  </button>
+                  <button class="btn secondary" type="button" @click="botRevealedSecret = ''">Dismiss</button>
+                </div>
+              </div>
+
+              <div class="field" style="margin-top: 12px;">
+                <div class="deliveries-header">
+                  <span class="field-label">Recent deliveries</span>
+                  <button class="btn secondary btn-xs" type="button" :disabled="botDeliveriesLoading" @click="refreshBotDeliveries">
+                    {{ botDeliveriesLoading ? 'Refreshing…' : 'Refresh' }}
+                  </button>
+                </div>
+                <div v-if="!botDeliveries.length" class="field-hint">No recent webhook deliveries recorded yet.</div>
+                <div v-else class="deliveries-list">
+                  <div v-for="d in botDeliveries" :key="d.id" class="delivery-row">
+                    <span class="delivery-kind mono">{{ d.kind }}</span>
+                    <span class="delivery-outcome" :class="d.outcome">{{ d.outcome }}</span>
+                    <span class="mono">{{ d.status_code || '—' }}</span>
+                    <span class="mono">{{ d.latency_ms != null ? `${d.latency_ms}ms` : '—' }}</span>
+                    <span class="delivery-time mono">{{ formatStamp(d.created_at) }}</span>
+                    <div v-if="d.error_snippet" class="delivery-err mono">{{ d.error_snippet }}</div>
+                  </div>
+                </div>
+              </div>
+
+              <div v-if="isApiAllowed" class="field" style="margin-top: 16px;">
+                <span class="field-label">Bot API keys</span>
+                <div class="create-grid">
+                  <div class="field">
+                    <label>Label</label>
+                    <input v-model="botNewKeyLabel" placeholder="e.g. prod" />
+                  </div>
+                  <div class="field">
+                    <label>Scopes cap</label>
+                    <input v-model="botNewKeyScopes" placeholder="messages.read messages.write" />
+                  </div>
+                  <div class="field">
+                    <label>Expires</label>
+                    <input type="date" v-model="botNewKeyExpires" :min="minExpiryDate" :max="maxExpiryDate" />
+                  </div>
+                </div>
+                <div class="actions">
+                  <button class="btn primary" type="button" :disabled="botCreatingKey" @click="createBotKey">
+                    {{ botCreatingKey ? 'Creating…' : 'Create bot API key' }}
+                  </button>
+                </div>
+                <div v-if="botCreatedKeyToken" class="callout success">
+                  <div class="note">Copy this bot API key now (shown once):</div>
+                  <div class="mono token">{{ botCreatedKeyToken }}</div>
+                  <div class="reveal-actions">
+                    <button class="btn secondary" type="button" @click="copySimple(botCreatedKeyToken, 'bot_key')">
+                      {{ copiedTag === 'bot_key' ? 'Copied' : 'Copy key' }}
+                    </button>
+                  </div>
+                </div>
+                <div v-if="botKeys.length" class="deliveries-list" style="margin-top: 8px;">
+                  <div v-for="k in botKeys" :key="k.cred_id" class="delivery-row">
+                    <span>{{ k.label || '—' }}</span>
+                    <span class="mono">{{ k.scopes_cap || '—' }}</span>
+                    <span class="mono">exp {{ formatStamp(k.expires_at) }}</span>
+                    <button class="btn danger btn-xs" type="button" :disabled="botKeysLoading" @click="revokeBotKey(k.cred_id)">Revoke</button>
+                  </div>
+                </div>
+              </div>
+            </section>
           </div>
         </div>
 
@@ -1005,6 +1613,142 @@ async function setOrRotateSigningSecret() {
   white-space: nowrap;
 }
 .verify-link:hover { text-decoration: underline; }
+
+.dev-tabs {
+  display: flex;
+  gap: 8px;
+  padding: 10px var(--space-xl) 0;
+  border-bottom: 1px solid var(--color-border);
+}
+.dev-tab {
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--color-text-secondary);
+  padding: 8px 12px;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+.dev-tab.active {
+  color: var(--color-text-primary);
+  border-bottom-color: var(--color-primary);
+}
+.status-badge.paused {
+  background: rgba(245, 158, 11, 0.16);
+  color: #fde68a;
+  border: 1px solid rgba(245, 158, 11, 0.4);
+}
+.test-result {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  font-size: 12px;
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  color: #fecaca;
+}
+.test-result.ok {
+  background: rgba(34, 197, 94, 0.12);
+  border-color: rgba(34, 197, 94, 0.35);
+  color: #bbf7d0;
+}
+.deliveries-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.deliveries-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.delivery-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--color-border);
+  font-size: 12px;
+}
+.delivery-outcome {
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-weight: 600;
+  font-size: 11px;
+  background: rgba(239, 68, 68, 0.16);
+  color: #fecaca;
+}
+.delivery-outcome.delivered {
+  background: rgba(34, 197, 94, 0.16);
+  color: #bbf7d0;
+}
+.delivery-outcome.paused {
+  background: rgba(245, 158, 11, 0.16);
+  color: #fde68a;
+}
+.delivery-time {
+  margin-left: auto;
+  color: var(--color-text-secondary);
+}
+.delivery-err {
+  width: 100%;
+  color: #fca5a5;
+  font-size: 11px;
+  word-break: break-word;
+}
+.bot-header-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.add-bot-form {
+  margin-bottom: 12px;
+  padding: 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background: rgba(255, 255, 255, 0.02);
+}
+.checkbox-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+.bot-selector-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.bot-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--color-border);
+  background: transparent;
+  color: var(--color-text-primary);
+  font-size: 12px;
+  cursor: pointer;
+}
+.bot-chip.active {
+  border-color: var(--color-primary);
+  background: rgba(89, 137, 88, 0.16);
+}
+.btn.btn-xs {
+  padding: 3px 8px;
+  font-size: 11px;
+}
 
 @media (max-width: 600px) {
   .verify-banner {
