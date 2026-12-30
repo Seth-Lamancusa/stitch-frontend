@@ -6,7 +6,7 @@
 import { createFormatter } from './base';
 import { fenceLabelFromInfo } from '../helpers/fenceLabel';
 import { separateParagraphsAfterLists } from '../helpers/listParagraphs';
-import { protectLatexBlocks, protectInlineLatex, protectMermaidBlocks, protectMermaidHtml, restoreProtectedContent } from '../helpers/protection';
+import { protectLatexBlocks, protectInlineLatex, protectMermaidBlocks, restoreProtectedContent } from '../helpers/protection';
 
 // Will need to be installed: npm install markdown-it
 let markdownIt = null;
@@ -75,13 +75,10 @@ export const markdownFormatter = createFormatter(
     if (!content) return '';
     
     try {
-      // First, protect special content blocks so markdown doesn't process them
-      // Protect rendered mermaid HTML first (from mermaid formatter that ran earlier)
-      // Then protect any remaining raw mermaid blocks
-      // LaTeX expressions need protection
+      // Rendered mermaid blocks from mermaidFormatter are already placeholders in context.protectedZones.
+      // Only protect any remaining raw mermaid blocks and LaTeX expressions.
       let processedContent = content;
       
-      processedContent = protectMermaidHtml(processedContent, context); // Protect rendered HTML
       processedContent = protectMermaidBlocks(processedContent, context); // Protect any remaining raw blocks
       processedContent = protectLatexBlocks(processedContent, context);
       processedContent = protectInlineLatex(processedContent, context);

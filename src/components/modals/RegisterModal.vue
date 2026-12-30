@@ -46,6 +46,12 @@
             </div>
             <p class="hint">Notifications are sent only to verified contacts (phone, email, webhook), and only after your email is verified.</p>
           </div>
+          <p class="hint legal-note">
+            By creating an account, you agree to the
+            <a href="https://stitch.fyi/legal.html#terms" target="_blank" rel="noopener noreferrer">Beta Terms of Service</a>
+            and
+            <a href="https://stitch.fyi/legal.html#privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>.
+          </p>
           <p v-if="error" class="error">{{ error }}</p>
         </div>
       </div>
@@ -226,6 +232,7 @@ label { font-size: var(--font-size-xs); color: var(--color-text-secondary); }
 .primary:disabled { opacity: 0.5; cursor: not-allowed; }
 .error { color: var(--color-error); margin-top: var(--space-sm); font-size: var(--font-size-sm); overflow-wrap: anywhere; }
 .hint { color: var(--color-text-secondary); margin-top: 0; font-size: var(--font-size-xs); overflow-wrap: anywhere; }
+.legal-note a { color: var(--color-text); text-decoration: underline; }
 .notify { display: flex; flex-direction: column; gap: var(--space-xs); margin-top: 0; }
 .notify-label { font-size: var(--font-size-xs); color: var(--color-text-secondary); }
 .notify-buttons { display: flex; gap: var(--space-xs); flex-wrap: wrap; }

@@ -4,6 +4,7 @@
  * Renders Mermaid diagram code blocks as SVG diagrams.
  */
 import { createFormatter } from './base';
+import { generatePlaceholder } from '../helpers/protection';
 
 // Mermaid library instance (lazy loaded)
 let mermaid = null;
@@ -40,9 +41,10 @@ async function getMermaid() {
           startOnLoad: false,
           theme: 'dark',
           securityLevel: 'strict',
+          htmlLabels: false,
           fontFamily: 'var(--font-family-base)',
           flowchart: {
-            htmlLabels: true,
+            htmlLabels: false,
             curve: 'basis'
           },
           sequence: {
@@ -239,11 +241,24 @@ async function processMermaidBlocks(content, context = {}) {
     })
   );
   
-  // Replace matches in reverse order to preserve indices
+  // Replace matches in reverse order to preserve indices.
+  // Store rendered diagram HTML in context.protectedZones so markdown-it
+  // skips it without ever trusting raw user-supplied <div class="mermaid-diagram">.
+  const protectedZones = context?.protectedZones;
   let result = content;
   for (let i = matches.length - 1; i >= 0; i--) {
     const { fullMatch, index } = matches[i];
-    result = result.slice(0, index) + renderedDiagrams[i] + result.slice(index + fullMatch.length);
+    let replacement = renderedDiagrams[i];
+    if (protectedZones) {
+      const placeholder = generatePlaceholder('mermaid_html');
+      protectedZones.set(placeholder, {
+        type: 'mermaid_html',
+        original: replacement,
+        html: replacement
+      });
+      replacement = placeholder;
+    }
+    result = result.slice(0, index) + replacement + result.slice(index + fullMatch.length);
   }
   
   if (debug) {

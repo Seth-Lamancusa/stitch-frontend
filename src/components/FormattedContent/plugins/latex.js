@@ -6,6 +6,15 @@
 import { createFormatter } from './base';
 import { normalizeMathPrimes, replaceInlineDollarMath } from '../helpers/inlineDollarMath';
 
+function escapeHtml(text) {
+  return String(text)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
 // Will need to be installed: npm install katex
 let katex = null;
 
@@ -28,7 +37,7 @@ async function getKaTeX() {
       // Return a fake KaTeX that just returns the original expression
       return {
         renderToString: (tex, options) => {
-          return `<span class="katex-error">${tex}</span>`;
+          return `<span class="katex-error">${escapeHtml(tex)}</span>`;
         }
       };
     }
@@ -53,7 +62,7 @@ function renderLatex(katex, tex, displayMode) {
     });
   } catch (error) {
     console.error('Error rendering LaTeX:', error);
-    return `<${errorTag} class="katex-error">${normalized}</${errorTag}>`;
+    return `<${errorTag} class="katex-error">${escapeHtml(normalized)}</${errorTag}>`;
   }
 }
 

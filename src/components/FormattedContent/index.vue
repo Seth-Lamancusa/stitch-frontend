@@ -31,6 +31,7 @@
 
 <script setup>
 import { ref, watch, onMounted, onBeforeUnmount, nextTick } from 'vue';
+import DOMPurify from 'dompurify';
 import { applyFormatters } from './formatters';
 import { fenceLabelFromClass } from './helpers/fenceLabel';
 import { contentText } from '../../utils/messageCompat.js';
@@ -194,9 +195,12 @@ async function processContent() {
   }
   
   try {
-    // Apply all registered formatters to the content
+    // Apply all registered formatters to the content and sanitize before v-html
     const formattedContent = await applyFormatters(text, props.options);
-    renderedContent.value = formattedContent;
+    renderedContent.value = DOMPurify.sanitize(formattedContent, {
+      USE_PROFILES: { html: true, svg: true, svgFilters: true, mathMl: true },
+      ADD_ATTR: ['target', 'rel', 'data-label'],
+    });
     await nextTick();
     attachFenceCopyButtons();
   } catch (error) {
