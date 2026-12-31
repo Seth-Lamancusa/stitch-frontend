@@ -523,7 +523,7 @@ import { useStore } from 'vuex';
 import MessageService from '../../services/MessageService.js';
 import BotVersionPicker from '../common/BotVersionPicker.vue';
 import BotVersionIndicator from '../common/BotVersionIndicator.vue';
-import { getAuthorUid, testerFlags } from '../../utils/messageCompat.js';
+import { getAuthorUid, isRecipientPublic, testerFlags } from '../../utils/messageCompat.js';
 // SpeedDialService removed - using Vuex store
 
 const props = defineProps({
@@ -638,8 +638,8 @@ const deduplicateRecipients = (recipientEdges, currentUserUid) => {
       : null;
     
     // Reconcile visibility: determine what symbols to show
-    const visibleEdges = edges.filter(e => (e.public ?? e.visible) === true);
-    const hiddenEdges = edges.filter(e => (e.public ?? e.visible) !== true);
+    const visibleEdges = edges.filter(e => isRecipientPublic(e));
+    const hiddenEdges = edges.filter(e => !isRecipientPublic(e));
     
     // Check if current user can see hidden edges (they added them or they are the recipient)
     const canSeeHidden = currentUserUid && (
@@ -683,7 +683,7 @@ function addToDraft(recipient) {
       ...recipient,
       isNew: true,
       isExisting: false,
-      public: recipient.public === false ? false : true,
+      public: isRecipientPublic(recipient, true),
       notify: props.allowNotify
         ? (recipient.notify !== undefined ? recipient.notify : true)
         : false

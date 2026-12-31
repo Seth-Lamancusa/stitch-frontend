@@ -4,7 +4,7 @@ console.log('[MOCK] mockMessages loaded, count:', Object.keys(mockMessages).leng
 import UserService from '../../services/UserService'
 import WebSocketService from '../../services/ws/WebSocketService'
 import GraphLayoutService from '../../services/GraphLayoutService.js'
-import { contentText, getAuthorDisplayName, getAuthorUid, getAuthorUserTag, testerFlags } from '../../utils/messageCompat.js'
+import { contentText, getAuthorDisplayName, getAuthorUid, getAuthorUserTag, isRecipientPublic, normalizeRecipients, testerFlags } from '../../utils/messageCompat.js'
 import { continuationId, visibleOnScreenMessages, withoutAnnotation } from '../../utils/annotations.js'
 import { annotationContextFromScreen, annotationThreadIds, notificationLine } from '../../utils/notificationContext.js'
 import {
@@ -245,7 +245,7 @@ export default {
 
         // Preserve structural fields if missing on payload
         const nextRecipients = Array.isArray(message.recipients)
-          ? message.recipients
+          ? normalizeRecipients(message.recipients)
           : (existingMessage.recipients || []);
         const nextTags = Array.isArray(message.tags)
           ? message.tags
@@ -365,7 +365,10 @@ export default {
         }
         
         // Add to store
-        state.messages[message.id] = { ...message };
+        state.messages[message.id] = {
+          ...message,
+          ...(Array.isArray(message.recipients) ? { recipients: normalizeRecipients(message.recipients) } : {}),
+        };
       }
 
       const stored = state.messages[message.id];
@@ -382,6 +385,7 @@ export default {
       state.messages[message.id] = {
         ...(existing || {}),
         ...message,
+        ...(Array.isArray(message.recipients) ? { recipients: normalizeRecipients(message.recipients) } : {}),
         parent_id: null,
         child_ids: Array.isArray(message.child_ids) ? message.child_ids : (existing?.child_ids || []),
         branch_child: existing?.branch_child ?? null
@@ -1358,7 +1362,7 @@ export default {
               is_bot: !!(incoming.is_bot ?? incoming.isBot),
               ...testerFlags(incoming),
               available_versions: incoming.available_versions ?? incoming.availableVersions ?? null,
-              public: incoming.public === true || incoming.visible === true,
+              public: isRecipientPublic(incoming),
               added_by: addedBy,
               added_by_tag: addedByTag,
               timestamp: stamp,
@@ -1502,7 +1506,7 @@ export default {
                   return {
                     user_tag: recipient.user_tag,
                     uid: recipient.uid,
-                    public: recipient.public === true,
+                    public: isRecipientPublic(recipient),
                     notify: recipient.notify !== undefined ? recipient.notify : true,
                     // Preserve per-recipient bot routing selection.
                     // Backend can merge this into message-level extras for webhook deliveries.
@@ -2503,7 +2507,7 @@ export default {
               return {
                 user_tag: recipient.user_tag,
                 uid: recipient.uid,
-                public: recipient.public === true,
+                public: isRecipientPublic(recipient),
                 notify: recipient.notify === true,
                 bot_version_id: recipient.bot_version_id ?? recipient.botVersionId ?? null,
               };

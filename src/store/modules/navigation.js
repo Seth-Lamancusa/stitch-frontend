@@ -1,4 +1,4 @@
-import { getAuthorDisplayName, getAuthorUid, getAuthorUserTag, isAuthorBot, isCurrentUserAuthor, testerFlags } from '../../utils/messageCompat.js';
+import { getAuthorDisplayName, getAuthorUid, getAuthorUserTag, isAuthorBot, isCurrentUserAuthor, isRecipientPublic, testerFlags } from '../../utils/messageCompat.js';
 import {
   normalizeOpenAnnotationIds,
   popThreadBackEntry,
@@ -284,7 +284,7 @@ export default {
           ...recipient, 
           isNew: true, 
           isExisting: false,
-          public: recipient.public === false ? false : true,
+          public: isRecipientPublic(recipient, true),
           notify: recipient.notify !== undefined ? recipient.notify : true
         });
       }
@@ -335,7 +335,7 @@ export default {
           ...recipient, 
           isNew: true, 
           isExisting: false,
-          public: recipient.public === false ? false : true,
+          public: isRecipientPublic(recipient, true),
           notify: recipient.notify !== undefined ? recipient.notify : true
         });
       }
@@ -899,7 +899,7 @@ export default {
             is_bot: !!(recipient.is_bot ?? recipient.isBot),
             ...testerFlags(recipient),
             available_versions: recipient.available_versions ?? recipient.availableVersions ?? null,
-            public: recipient.public === true,
+            public: isRecipientPublic(recipient),
             // Default behavior: all parent recipients get notify: false
             // (parent author already added with notify: true in step 5)
             notify: false
