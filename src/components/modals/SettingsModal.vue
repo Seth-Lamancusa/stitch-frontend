@@ -1,6 +1,7 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useStore } from 'vuex';
+import BotAdminService from '@/services/BotAdminService';
 import {
   DEFAULT_MESSAGE_TEXT_SIZE,
   MIN_MESSAGE_TEXT_SIZE,
@@ -29,9 +30,93 @@ const THEMES = [
 const store = useStore();
 const selectedTheme = ref('pine-ink');
 
+const currentUser = computed(() => store.getters['auth/user'] || null);
+const userTagDisplay = computed(() => {
+  const tag = currentUser.value?.user_tag || '';
+  return tag ? `@${tag.replace(/^@+/, '')}` : '';
+});
+const userUidDisplay = computed(() => currentUser.value?.uid || '');
+
+const copiedField = ref('');
+const copyText = async (value, field) => {
+  if (!value) return;
+  try {
+    await navigator.clipboard.writeText(value);
+    copiedField.value = field;
+    setTimeout(() => {
+      if (copiedField.value === field) copiedField.value = '';
+    }, 1500);
+  } catch (_) {}
+};
+
+// Two-way connections state
+const connections = ref({ accepted: [], incoming: [], outgoing: [] });
+const connectionsLoading = ref(false);
+const connectionsError = ref('');
+const connectTargetUid = ref('');
+const connectBusy = ref(false);
+const connectNotice = ref('');
+
+const loadConnections = async () => {
+  if (!currentUser.value?.uid) return;
+  try {
+    connectionsLoading.value = true;
+    connectionsError.value = '';
+    connections.value = await BotAdminService.listConnections();
+  } catch (e) {
+    connectionsError.value = e?.response?.data?.detail || e?.message || 'Failed to load connections';
+  } finally {
+    connectionsLoading.value = false;
+  }
+};
+
+const sendConnectionRequest = async () => {
+  const target = (connectTargetUid.value || '').trim();
+  if (!target || connectBusy.value) return;
+  try {
+    connectBusy.value = true;
+    connectionsError.value = '';
+    connectNotice.value = '';
+    const res = await BotAdminService.requestConnection(target);
+    connectTargetUid.value = '';
+    connectNotice.value = res?.status === 'accepted' ? 'Connected!' : 'Connection request sent.';
+    await loadConnections();
+  } catch (e) {
+    connectionsError.value = e?.response?.data?.detail || e?.message || 'Failed to send request';
+  } finally {
+    connectBusy.value = false;
+  }
+};
+
+const acceptConnection = async (uid) => {
+  try {
+    connectionsError.value = '';
+    await BotAdminService.acceptConnection(uid);
+    await loadConnections();
+  } catch (e) {
+    connectionsError.value = e?.response?.data?.detail || e?.message || 'Failed to accept connection';
+  }
+};
+
+const removeConnection = async (uid) => {
+  try {
+    connectionsError.value = '';
+    await BotAdminService.removeConnection(uid);
+    await loadConnections();
+  } catch (e) {
+    connectionsError.value = e?.response?.data?.detail || e?.message || 'Failed to remove connection';
+  }
+};
+
 const isVisible = computed(() =>
   props.isOpen !== undefined ? props.isOpen : store.getters['ui/settingsModalOpen']
 );
+
+watch(isVisible, (open) => {
+  if (open && currentUser.value?.uid) {
+    loadConnections();
+  }
+});
 
 const messageTextSize = computed({
   get: () => store.getters['ui/messageTextSize'],
@@ -117,6 +202,96 @@ onUnmounted(() => {
         </div>
 
         <div class="modal-content">
+          <section v-if="currentUser" class="panel">
+            <div class="panel-header">
+              <h4>Your account</h4>
+            </div>
+            <div class="identity-rows">
+              <div v-if="userTagDisplay" class="identity-row">
+                <span class="identity-label">Your tag:</span>
+                <code class="identity-value">{{ userTagDisplay }}</code>
+                <button
+                  type="button"
+                  class="reset-btn"
+                  @click="copyText(userTagDisplay, 'tag')"
+                >
+                  {{ copiedField === 'tag' ? 'Copied' : 'Copy' }}
+                </button>
+              </div>
+              <div v-if="userUidDisplay" class="identity-row">
+                <span class="identity-label">Your UID:</span>
+                <code class="identity-value">{{ userUidDisplay }}</code>
+                <button
+                  type="button"
+                  class="reset-btn"
+                  @click="copyText(userUidDisplay, 'uid')"
+                >
+                  {{ copiedField === 'uid' ? 'Copied' : 'Copy' }}
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <section v-if="currentUser" class="panel">
+            <div class="panel-header">
+              <h4>Connections</h4>
+              <p class="panel-subcopy">Private accounts and private bots can only be messaged by their managers and accepted connections.</p>
+            </div>
+            <div class="connect-form">
+              <input
+                v-model="connectTargetUid"
+                type="text"
+                class="connect-input"
+                placeholder="Paste a user's UID to connect"
+                @keydown.enter.prevent="sendConnectionRequest"
+              />
+              <button
+                type="button"
+                class="btn primary btn-sm"
+                :disabled="connectBusy || !connectTargetUid.trim()"
+                @click="sendConnectionRequest"
+              >
+                {{ connectBusy ? 'Sending…' : 'Connect' }}
+              </button>
+            </div>
+            <p v-if="connectNotice" class="connect-notice">{{ connectNotice }}</p>
+            <p v-if="connectionsError" class="connect-error">{{ connectionsError }}</p>
+
+            <div v-if="connectionsLoading" class="connect-empty">Loading connections…</div>
+            <div v-else class="connections-lists">
+              <div v-if="connections.incoming?.length" class="conn-group">
+                <div class="conn-group-title">Incoming requests</div>
+                <div v-for="c in connections.incoming" :key="c.uid" class="conn-row">
+                  <span>{{ c.display_name || c.user_tag }} <code>@{{ c.user_tag }}</code></span>
+                  <div class="conn-actions">
+                    <button type="button" class="reset-btn" @click="acceptConnection(c.uid)">Accept</button>
+                    <button type="button" class="reset-btn" @click="removeConnection(c.uid)">Decline</button>
+                  </div>
+                </div>
+              </div>
+              <div v-if="connections.accepted?.length" class="conn-group">
+                <div class="conn-group-title">Connected</div>
+                <div v-for="c in connections.accepted" :key="c.uid" class="conn-row">
+                  <span>{{ c.display_name || c.user_tag }} <code>@{{ c.user_tag }}</code></span>
+                  <button type="button" class="reset-btn" @click="removeConnection(c.uid)">Remove</button>
+                </div>
+              </div>
+              <div v-if="connections.outgoing?.length" class="conn-group">
+                <div class="conn-group-title">Pending outgoing</div>
+                <div v-for="c in connections.outgoing" :key="c.uid" class="conn-row">
+                  <span>{{ c.display_name || c.user_tag }} <code>@{{ c.user_tag }}</code></span>
+                  <button type="button" class="reset-btn" @click="removeConnection(c.uid)">Cancel</button>
+                </div>
+              </div>
+              <div
+                v-if="!connections.incoming?.length && !connections.accepted?.length && !connections.outgoing?.length"
+                class="connect-empty"
+              >
+                No connections yet.
+              </div>
+            </div>
+          </section>
+
           <section class="panel">
             <div class="panel-header">
               <div class="setting-row">
@@ -608,6 +783,109 @@ onUnmounted(() => {
 
 .btn.primary:hover {
   background: var(--color-primary-dark);
+}
+
+.identity-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.identity-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--font-size-sm);
+}
+
+.identity-label {
+  color: var(--color-text-secondary);
+  min-width: 72px;
+}
+
+.identity-value {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.06);
+  word-break: break-all;
+}
+
+.panel-subcopy {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+.connect-form {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.connect-input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-secondary, rgba(255, 255, 255, 0.04));
+  color: var(--color-text-primary);
+  font-size: var(--font-size-sm);
+}
+
+.btn.btn-sm {
+  padding: 5px 12px;
+  font-size: 12px;
+}
+
+.connect-notice {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: #86efac;
+}
+
+.connect-error {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: #fca5a5;
+}
+
+.connect-empty {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+.connections-lists {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.conn-group-title {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-secondary);
+  margin-bottom: 4px;
+}
+
+.conn-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 0;
+  font-size: var(--font-size-sm);
+}
+
+.conn-actions {
+  display: flex;
+  gap: 6px;
 }
 
 @media (max-width: 520px) {

@@ -223,6 +223,22 @@
           </button>
         </div>
         
+        <!-- Unmistakable public visibility indicator -->
+        <div v-if="isPublic" class="public-visibility-banner" role="status">
+          <span class="public-visibility-banner__icon" aria-hidden="true">🌐</span>
+          <span class="public-visibility-banner__text">
+            <strong>Public message</strong> — visible to anyone, including signed-out visitors
+          </span>
+          <button
+            type="button"
+            class="public-visibility-banner__action"
+            :disabled="!canInteract"
+            @click="isPublic = false"
+          >
+            Make private
+          </button>
+        </div>
+
         <!-- Subject Input -->
         <div v-if="!showVerifyCTA && showSubject" class="subject-input-wrapper">
           <input 
@@ -313,7 +329,8 @@
             }"
             @click.stop="sendReply" 
             :disabled="!canSendReply"
-            :aria-label="isSending ? 'Sending message' : 'Send message'"
+            :title="isPublic ? 'Send public message (visible to anyone)' : 'Send private message'"
+            :aria-label="isSending ? 'Sending message' : (isPublic ? 'Send public message' : 'Send message')"
           >
             <span v-if="showSendSuccess" class="send-button__icon">✓</span>
             <span v-else-if="isSending" class="send-button__spinner" aria-hidden="true"></span>
@@ -4655,5 +4672,43 @@ defineExpose({
 
 .attachment-remove:hover {
   color: var(--color-error);
+}
+
+.public-visibility-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  margin-bottom: 6px;
+  border-radius: 8px;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  color: #fde68a;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.public-visibility-banner__icon {
+  flex-shrink: 0;
+}
+
+.public-visibility-banner__text {
+  flex: 1;
+}
+
+.public-visibility-banner__action {
+  flex-shrink: 0;
+  background: rgba(245, 158, 11, 0.2);
+  border: 1px solid rgba(245, 158, 11, 0.5);
+  color: #fef3c7;
+  border-radius: 6px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.public-visibility-banner__action:hover:not(:disabled) {
+  background: rgba(245, 158, 11, 0.32);
 }
 </style> 
