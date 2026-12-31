@@ -49,6 +49,11 @@ export default {
     return resp.data
   },
 
+  async deleteManagedBot(uid) {
+    const resp = await apiClient.delete(`/managed/users/${encodeURIComponent(uid)}`)
+    return !!resp.data?.deleted
+  },
+
   async getManagedEndpoint(uid) {
     const resp = await apiClient.get(`/managed/users/${encodeURIComponent(uid)}/endpoint`)
     return resp.data

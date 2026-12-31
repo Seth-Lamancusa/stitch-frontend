@@ -172,10 +172,21 @@ async function sendMyTestWebhook() {
 }
 
 // ---- Managed bots (manager-scoped, no session switch required) ----
+const SELECTED_BOT_STORAGE_KEY = 'stitch:dev_modal:selected_bot_uid';
+function readSavedBotUid() {
+  try { return localStorage.getItem(SELECTED_BOT_STORAGE_KEY) || ''; } catch (_) { return ''; }
+}
+function saveSelectedBotUid(uid) {
+  try {
+    if (uid) localStorage.setItem(SELECTED_BOT_STORAGE_KEY, uid);
+    else localStorage.removeItem(SELECTED_BOT_STORAGE_KEY);
+  } catch (_) {}
+}
+
 const managedBots = ref([]);
 const managedBotsLoading = ref(false);
 const managedError = ref('');
-const selectedBotUid = ref('');
+const selectedBotUid = ref(readSavedBotUid());
 
 // Add-a-bot form
 const showAddBot = ref(false);
@@ -205,6 +216,7 @@ const botNewKeyScopes = ref('');
 const botNewKeyExpires = ref(utcDateOffset(90));
 const botCreatingKey = ref(false);
 const botCreatedKeyToken = ref('');
+const deletingBot = ref(false);
 const copiedTag = ref('');
 
 const selectedBot = computed(() => managedBots.value.find(b => b.uid === selectedBotUid.value) || null);
@@ -223,11 +235,15 @@ async function loadManagedBots() {
     managedBotsLoading.value = true;
     managedError.value = '';
     managedBots.value = await BotAdminService.listManagedUsers();
-    if (managedBots.value.length && !managedBots.value.some(b => b.uid === selectedBotUid.value)) {
-      selectedBotUid.value = managedBots.value[0].uid;
+    if (managedBots.value.length) {
+      if (!managedBots.value.some(b => b.uid === selectedBotUid.value)) {
+        selectedBotUid.value = managedBots.value[0].uid;
+      }
+      saveSelectedBotUid(selectedBotUid.value);
       await loadSelectedBotDetails();
-    } else if (!managedBots.value.length) {
+    } else {
       selectedBotUid.value = '';
+      saveSelectedBotUid('');
       showAddBot.value = true;
     }
   } catch (e) {
@@ -237,34 +253,82 @@ async function loadManagedBots() {
   }
 }
 
-async function selectBot(uid) {
-  selectedBotUid.value = uid;
+function resetSelectedBotState() {
+  botEndpoint.value = '';
+  botEndpointStatus.value = { verified: false, notify: true, has_signing_secret: false };
+  botDeliveries.value = [];
+  botKeys.value = [];
   botEndpointMsg.value = '';
   botTestResult.value = null;
   botRevealedSecret.value = '';
   botCreatedKeyToken.value = '';
+  managedError.value = '';
+}
+
+async function selectBot(uid) {
+  selectedBotUid.value = uid;
+  saveSelectedBotUid(uid);
+  resetSelectedBotState();
   await loadSelectedBotDetails();
 }
 
 async function loadSelectedBotDetails() {
   const uid = selectedBotUid.value;
   if (!uid) return;
-  try {
-    const [ep, deliveries, botKeyList] = await Promise.all([
-      BotAdminService.getManagedEndpoint(uid),
-      BotAdminService.listManagedDeliveries(uid, 25),
-      isApiAllowed.value ? BotAdminService.listManagedKeys(uid) : Promise.resolve([]),
-    ]);
+  const [epRes, deliveriesRes, keysRes] = await Promise.allSettled([
+    BotAdminService.getManagedEndpoint(uid),
+    BotAdminService.listManagedDeliveries(uid, 25),
+    isApiAllowed.value ? BotAdminService.listManagedKeys(uid) : Promise.resolve([]),
+  ]);
+  if (selectedBotUid.value !== uid) return;
+
+  const errors = [];
+  if (epRes.status === 'fulfilled') {
+    const ep = epRes.value;
     botEndpoint.value = ep?.url || '';
     botEndpointStatus.value = {
       verified: !!ep?.verified,
       notify: ep?.notify !== false,
       has_signing_secret: !!ep?.has_signing_secret,
     };
-    botDeliveries.value = deliveries || [];
-    botKeys.value = botKeyList || [];
+  } else {
+    errors.push(epRes.reason?.response?.data?.detail || epRes.reason?.message || 'Failed to load bot endpoint');
+  }
+
+  if (deliveriesRes.status === 'fulfilled') {
+    botDeliveries.value = deliveriesRes.value || [];
+  } else {
+    errors.push(deliveriesRes.reason?.response?.data?.detail || deliveriesRes.reason?.message || 'Failed to load deliveries');
+  }
+
+  if (keysRes.status === 'fulfilled') {
+    botKeys.value = keysRes.value || [];
+  } else {
+    errors.push(keysRes.reason?.response?.data?.detail || keysRes.reason?.message || 'Failed to load API keys');
+  }
+
+  managedError.value = errors.join(' · ');
+}
+
+async function deleteSelectedBot() {
+  const bot = selectedBot.value;
+  if (!bot || deletingBot.value) return;
+  const label = bot.user_tag ? `${bot.display_name} (@${bot.user_tag})` : bot.display_name || bot.uid;
+  if (!window.confirm(`Permanently delete bot ${label}? This cannot be undone.`)) return;
+  try {
+    deletingBot.value = true;
+    managedError.value = '';
+    await BotAdminService.deleteManagedBot(bot.uid);
+    if (createdBotBanner.value?.uid === bot.uid) {
+      createdBotBanner.value = null;
+    }
+    selectedBotUid.value = '';
+    resetSelectedBotState();
+    await loadManagedBots();
   } catch (e) {
-    managedError.value = e?.response?.data?.detail || e?.message || 'Failed to load bot details';
+    managedError.value = e?.response?.data?.detail || e?.message || 'Failed to delete bot';
+  } finally {
+    deletingBot.value = false;
   }
 }
 
@@ -1030,14 +1094,24 @@ async function setOrRotateSigningSecret() {
             </section>
 
             <section v-if="selectedBot" class="panel">
-              <div class="panel-header">
-                <h4>{{ selectedBot.display_name }} (@{{ selectedBot.user_tag }})</h4>
-                <div class="field-row wrap">
-                  <span class="field-hint inline">UID: <code class="mono">{{ selectedBot.uid }}</code></span>
-                  <button class="btn secondary btn-xs" type="button" @click="copySimple(selectedBot.uid, 'bot_uid')">
-                    {{ copiedTag === 'bot_uid' ? 'Copied' : 'Copy UID' }}
-                  </button>
+              <div class="panel-header bot-header-row">
+                <div>
+                  <h4>{{ selectedBot.display_name }} (@{{ selectedBot.user_tag }})</h4>
+                  <div class="field-row wrap">
+                    <span class="field-hint inline">UID: <code class="mono">{{ selectedBot.uid }}</code></span>
+                    <button class="btn secondary btn-xs" type="button" @click="copySimple(selectedBot.uid, 'bot_uid')">
+                      {{ copiedTag === 'bot_uid' ? 'Copied' : 'Copy UID' }}
+                    </button>
+                  </div>
                 </div>
+                <button
+                  class="btn danger btn-xs"
+                  type="button"
+                  :disabled="deletingBot"
+                  @click="deleteSelectedBot"
+                >
+                  {{ deletingBot ? 'Deleting…' : 'Delete bot' }}
+                </button>
               </div>
 
               <div class="field">
@@ -1715,6 +1789,9 @@ async function setOrRotateSigningSecret() {
   border-radius: var(--radius-md);
   border: 1px solid var(--color-border);
   background: rgba(255, 255, 255, 0.02);
+}
+.add-bot-form .field-row {
+  margin: 12px 0;
 }
 .checkbox-label {
   display: inline-flex;

@@ -1706,6 +1706,25 @@ const addManager = async () => {
   }
 };
 
+// Copyable tag & UID helpers
+const copiedIdentityField = ref('');
+const profileTagDisplay = computed(() => {
+  const t = user.value?.user_tag;
+  return t ? `@${t}` : '';
+});
+const profileUidDisplay = computed(() => user.value?.uid || '');
+
+const copyIdentityText = async (text, field) => {
+  if (!text) return;
+  try {
+    await navigator.clipboard.writeText(text);
+    copiedIdentityField.value = field;
+    setTimeout(() => {
+      if (copiedIdentityField.value === field) copiedIdentityField.value = '';
+    }, 1500);
+  } catch (_) {}
+};
+
 // Delete account (simple)
 const deleteBusy = ref(false);
 const deleteError = ref('');
@@ -1739,6 +1758,30 @@ const deleteAccount = async () => {
             <div class="section-header">
               <h4>Profile basics</h4>
               <p>Update what people see on your public profile.</p>
+            </div>
+            <div v-if="profileTagDisplay || profileUidDisplay" class="identity-rows">
+              <div v-if="profileTagDisplay" class="identity-row">
+                <span class="identity-label">Your tag:</span>
+                <code class="identity-value">{{ profileTagDisplay }}</code>
+                <button
+                  type="button"
+                  class="verify-btn"
+                  @click="copyIdentityText(profileTagDisplay, 'tag')"
+                >
+                  {{ copiedIdentityField === 'tag' ? 'Copied' : 'Copy' }}
+                </button>
+              </div>
+              <div v-if="profileUidDisplay" class="identity-row">
+                <span class="identity-label">Your UID:</span>
+                <code class="identity-value">{{ profileUidDisplay }}</code>
+                <button
+                  type="button"
+                  class="verify-btn"
+                  @click="copyIdentityText(profileUidDisplay, 'uid')"
+                >
+                  {{ copiedIdentityField === 'uid' ? 'Copied' : 'Copy' }}
+                </button>
+              </div>
             </div>
             <div class="field icon-field">
               <label>Icon</label>
@@ -3434,5 +3477,33 @@ const deleteAccount = async () => {
   .code-input {
     max-width: 100%;
   }
+}
+
+.identity-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: var(--space-md);
+}
+
+.identity-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--font-size-sm);
+}
+
+.identity-label {
+  color: var(--color-text-secondary);
+  min-width: 72px;
+}
+
+.identity-value {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.06);
+  word-break: break-all;
 }
 </style>
