@@ -88,6 +88,7 @@ const error = ref('')
 const notify = ref({ email: true, phone: false, endpoint: false })
 const tagError = ref('')
 const isPrivate = ref(false)
+const verifyToken = ref('')
 
 const { registerWithPassword } = useAuthentication()
 
@@ -115,6 +116,7 @@ watch(() => props.isOpen, (open) => {
     notify.value = { email: true, phone: false, endpoint: false }
     tagError.value = userTag.value ? userTagError(userTag.value) : ''
     isPrivate.value = false
+    verifyToken.value = (params?.get('verify_token') || '').trim()
   }
 }, { immediate: true })
 
@@ -148,7 +150,8 @@ const submit = async () => {
       phone: phone.value || undefined,
       endpoint: endpoint.value || undefined,
       notify: notify.value,
-      private: !!isPrivate.value
+      private: !!isPrivate.value,
+      verify_token: verifyToken.value || undefined
     })
     emit('success')
     emit('close')
