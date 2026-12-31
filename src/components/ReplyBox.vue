@@ -268,36 +268,38 @@
               aria-label="Message content"
               rows="1"
             ></textarea>
-            <div
-              v-if="mentionDropdown.visible"
-              class="mention-dropdown"
-              :style="mentionDropdownStyle"
-              ref="mentionDropdownElement"
-            >
-              <div v-if="mentionDropdown.loading" class="mention-dropdown__status">
-                Searching…
-              </div>
+            <Teleport to="body">
               <div
-                v-else-if="mentionDropdown.results.length === 0"
-                class="mention-dropdown__status"
+                v-if="mentionDropdown.visible"
+                class="mention-dropdown"
+                :style="mentionDropdownStyle"
+                ref="mentionDropdownElement"
               >
-                {{ mentionDropdown.query.length > 0 ? 'No matches' : 'Type to search' }}
-              </div>
-              <ul v-else class="mention-dropdown__list">
-                <li
-                  v-for="(result, index) in mentionDropdown.results"
-                  :key="result.uid"
-                  class="mention-dropdown__item"
-                  :class="{ 'is-active': index === mentionDropdown.highlightedIndex }"
-                  @pointerdown.prevent="selectMentionResult(index)"
+                <div v-if="mentionDropdown.loading" class="mention-dropdown__status">
+                  Searching…
+                </div>
+                <div
+                  v-else-if="mentionDropdown.results.length === 0"
+                  class="mention-dropdown__status"
                 >
-                  <span class="mention-dropdown__name">
-                    {{ result.display_name || result.user_tag }}
-                  </span>
-                  <span class="mention-dropdown__tag">@{{ result.user_tag }}</span>
-                </li>
-              </ul>
-            </div>
+                  {{ mentionDropdown.query.length > 0 ? 'No matches' : 'Type to search' }}
+                </div>
+                <ul v-else class="mention-dropdown__list">
+                  <li
+                    v-for="(result, index) in mentionDropdown.results"
+                    :key="result.uid"
+                    class="mention-dropdown__item"
+                    :class="{ 'is-active': index === mentionDropdown.highlightedIndex }"
+                    @pointerdown.prevent="selectMentionResult(index)"
+                  >
+                    <span class="mention-dropdown__name">
+                      {{ result.display_name || result.user_tag }}
+                    </span>
+                    <span class="mention-dropdown__tag">@{{ result.user_tag }}</span>
+                  </li>
+                </ul>
+              </div>
+            </Teleport>
           </div>
           
           <!-- Send button -->
@@ -615,8 +617,8 @@ let mentionSearchTimeout = null;
 
 // Positioning constants - adjust these to fine-tune dropdown placement
 const MENTION_DROPDOWN_WIDTH = 260;        // Width of the dropdown (px)
-const DROPDOWN_VERTICAL_GAP = 42;           // Gap between caret and dropdown (px) - increase for more space
-const MIN_DROPDOWN_HEIGHT = 140;           // Minimum height when space is limited (px)
+const DROPDOWN_VERTICAL_GAP = 8;           // Gap between caret and dropdown (px)
+const DROPDOWN_VIEWPORT_MARGIN = 12;       // Minimum margin from viewport edges (px)
 const MAX_DROPDOWN_HEIGHT = 320;           // Maximum height when there's plenty of space (px)
 let suppressNextMentionDetection = false;
 
@@ -717,6 +719,11 @@ const toggleSubjectField = () => {
 const updateMobileLayout = () => {
   isMobileLayout.value = window.innerWidth <= 768;
   syncSubjectField();
+  if (mentionDropdown.visible && replyTextarea.value) {
+    nextTick(() => {
+      updateMentionDropdownPosition(mentionDropdown.anchorEnd ?? replyTextarea.value?.selectionStart ?? 0);
+    });
+  }
 };
 
 const replyHeaderText = computed(() => {
@@ -1151,9 +1158,9 @@ const autoResizeTextarea = () => {
 
 const calculateCaretCoordinates = (selectionEnd) => {
   const textarea = replyTextarea.value;
-  const wrapper = textareaWrapper.value;
-  if (!textarea || !wrapper) return null;
+  if (!textarea) return null;
   const computed = window.getComputedStyle(textarea);
+  const textareaRect = textarea.getBoundingClientRect();
   const div = document.createElement('div');
   const properties = [
     'boxSizing', 'width', 'fontSize', 'fontFamily', 'fontWeight', 'fontStyle',
@@ -1165,54 +1172,28 @@ const calculateCaretCoordinates = (selectionEnd) => {
   properties.forEach(prop => {
     div.style[prop] = computed[prop];
   });
-  div.style.position = 'absolute';
+  div.style.position = 'fixed';
+  div.style.top = '0px';
+  div.style.left = '-9999px';
   div.style.visibility = 'hidden';
   div.style.whiteSpace = 'pre-wrap';
   div.style.wordWrap = 'break-word';
   div.style.overflow = 'hidden';
-  div.style.width = `${textarea.clientWidth}px`;
+  div.style.width = computed.boxSizing === 'border-box'
+    ? `${textareaRect.width}px`
+    : `${textarea.clientWidth}px`;
   const text = textarea.value.substring(0, selectionEnd);
   div.textContent = text.endsWith('\n') ? `${text}\u200b` : text;
   const span = document.createElement('span');
   span.textContent = textarea.value.substring(selectionEnd) || '.';
   div.appendChild(span);
   document.body.appendChild(div);
+  const divRect = div.getBoundingClientRect();
   const spanRect = span.getBoundingClientRect();
-  const wrapperRect = wrapper.getBoundingClientRect();
-  const top = spanRect.top - wrapperRect.top - textarea.scrollTop;
-  const left = spanRect.left - wrapperRect.left - textarea.scrollLeft;
+  const top = textareaRect.top + (spanRect.top - divRect.top) - textarea.scrollTop;
+  const left = textareaRect.left + (spanRect.left - divRect.left) - textarea.scrollLeft;
   document.body.removeChild(div);
-  return { top, left };
-};
-
-// Check for overflow clipping on parent elements
-const checkOverflowClipping = (element) => {
-  const parents = [];
-  let current = element.parentElement;
-  while (current && current !== document.body) {
-    const styles = window.getComputedStyle(current);
-    const overflow = styles.overflow + styles.overflowX + styles.overflowY;
-    if (overflow.includes('hidden') || overflow.includes('auto') || overflow.includes('scroll')) {
-      const rect = current.getBoundingClientRect();
-      parents.push({
-        element: current,
-        className: current.className,
-        overflow: overflow,
-        boundingRect: rect,
-        clipsDropdown: (() => {
-          const dropdownRect = element.getBoundingClientRect();
-          return (
-            dropdownRect.top < rect.top ||
-            dropdownRect.bottom > rect.bottom ||
-            dropdownRect.left < rect.left ||
-            dropdownRect.right > rect.right
-          );
-        })()
-      });
-    }
-    current = current.parentElement;
-  }
-  return parents;
+  return { top, left, textareaRect };
 };
 
 const updateMentionDropdownPosition = (caretIndex) => {
@@ -1227,21 +1208,25 @@ const updateMentionDropdownPosition = (caretIndex) => {
   if (!coords) {
     return;
   }
-  const wrapper = textareaWrapper.value;
-  const wrapperHeight = wrapper?.clientHeight || 0;
-  
-  // Horizontal positioning: align with caret, but keep dropdown within wrapper bounds
-  const maxLeft = Math.max(((wrapper?.clientWidth || 0) - MENTION_DROPDOWN_WIDTH), 0);
-  const nextLeft = Math.min(Math.max(coords.left, 0), maxLeft);
-  
-  // Vertical positioning: calculate how much space is available above the caret
-  // This determines the max height the dropdown can grow to
-  const availableAbove = Math.max(coords.top - DROPDOWN_VERTICAL_GAP, MIN_DROPDOWN_HEIGHT);
-  const clampedMaxHeight = Math.min(Math.max(availableAbove, MIN_DROPDOWN_HEIGHT), MAX_DROPDOWN_HEIGHT);
-  
-  // Bottom offset: distance from bottom of wrapper to caret position + gap
-  // This positions the dropdown above the textarea, anchored to the bottom
-  const bottomOffset = Math.max(wrapperHeight - coords.top + DROPDOWN_VERTICAL_GAP, DROPDOWN_VERTICAL_GAP);
+
+  const vv = window.visualViewport;
+  const viewportWidth = vv?.width || window.innerWidth;
+  const layoutHeight = window.innerHeight;
+  const viewportTop = (vv?.offsetTop || 0) + DROPDOWN_VIEWPORT_MARGIN;
+
+  // Horizontal positioning: align with caret, clamped within the viewport
+  const dropdownWidth = Math.min(MENTION_DROPDOWN_WIDTH, Math.max(180, viewportWidth - DROPDOWN_VIEWPORT_MARGIN * 2));
+  const maxLeft = Math.max(DROPDOWN_VIEWPORT_MARGIN, viewportWidth - dropdownWidth - DROPDOWN_VIEWPORT_MARGIN);
+  const nextLeft = Math.min(Math.max(coords.left, DROPDOWN_VIEWPORT_MARGIN), maxLeft);
+
+  // Vertical positioning: anchor just above the caret (clamped to the textarea bounds)
+  const clampedCaretTop = Math.min(Math.max(coords.top, coords.textareaRect.top), coords.textareaRect.bottom);
+  const anchorY = Math.max(viewportTop + 60, clampedCaretTop - DROPDOWN_VERTICAL_GAP);
+  const availableAbove = Math.max(80, anchorY - viewportTop);
+  const clampedMaxHeight = Math.min(availableAbove, MAX_DROPDOWN_HEIGHT);
+
+  // For position: fixed, bottom is measured from the bottom of the layout viewport
+  const bottomOffset = Math.max(DROPDOWN_VIEWPORT_MARGIN, layoutHeight - anchorY);
 
   mentionDropdown.maxHeight = clampedMaxHeight;
   mentionDropdown.position = {
@@ -1249,33 +1234,6 @@ const updateMentionDropdownPosition = (caretIndex) => {
     bottom: bottomOffset,
     left: nextLeft
   };
-  
-  // Verify position after Vue renders the element
-  nextTick(() => {
-    const el = mentionDropdownElement.value;
-    if (el) {
-      const finalRect = el.getBoundingClientRect();
-      const wrapperRect = wrapper?.getBoundingClientRect();
-      const clippingParents = checkOverflowClipping(el);
-      
-      if (finalRect.width === 0 || finalRect.height === 0) {
-        console.warn('[MentionDropdown] ⚠️ Dropdown has zero dimensions!');
-      }
-      
-      if (finalRect.top < 0 || finalRect.left < 0 || 
-          finalRect.bottom > window.innerHeight || 
-          finalRect.right > window.innerWidth) {
-        console.warn('[MentionDropdown] ⚠️ Dropdown is outside viewport!', {
-          offTop: finalRect.top < 0 ? finalRect.top : 0,
-          offLeft: finalRect.left < 0 ? finalRect.left : 0,
-          offBottom: finalRect.bottom > window.innerHeight ? finalRect.bottom - window.innerHeight : 0,
-          offRight: finalRect.right > window.innerWidth ? finalRect.right - window.innerWidth : 0
-        });
-      }
-    } else {
-      console.warn('[MentionDropdown] ⚠️ Element not found after render!');
-    }
-  });
 };
 
 const detectMentionTrigger = (textarea) => {
@@ -2344,9 +2302,20 @@ const handleClickOutside = (event) => {
       clickedInsideChannelsModal = channelsModalEl.contains(event.target) || (path && path.includes(channelsModalEl));
     }
   } catch (e) {}
+  // If the mention dropdown is open (teleported to body) or a mention was just committed, don't close the sheet
+  if (mentionCommit && performance.now() < mentionCommit.until) {
+    return;
+  }
+  let clickedInsideMentionDropdown = false;
+  try {
+    const mentionDropdownEl = mentionDropdownElement.value || document.querySelector('.mention-dropdown');
+    if (mentionDropdownEl) {
+      clickedInsideMentionDropdown = mentionDropdownEl.contains(event.target) || (path && path.includes(mentionDropdownEl));
+    }
+  } catch (e) {}
   const clickedReplyButton = Array.from(replyButtons).some(btn => btn.contains(event.target));
   
-  if (clickedInsideSheet || clickedReplyButton || clickedInsideTagsModal || clickedInsideChannelsModal) {
+  if (clickedInsideSheet || clickedReplyButton || clickedInsideTagsModal || clickedInsideChannelsModal || clickedInsideMentionDropdown) {
     return;
   }
   
@@ -2587,6 +2556,11 @@ const pinComposerToKeyboard = () => {
       : Math.max(180, Math.floor(vv.height * 0.58));
     document.documentElement.style.setProperty('--stitch-composer-max', `${cap}px`);
     publishComposerCover();
+    if (mentionDropdown.visible && replyTextarea.value) {
+      nextTick(() => {
+        updateMentionDropdownPosition(mentionDropdown.anchorEnd ?? replyTextarea.value?.selectionStart ?? 0);
+      });
+    }
   });
 };
 
@@ -3111,10 +3085,10 @@ defineExpose({
 }
 
 .mention-dropdown {
-  position: absolute;
-  z-index: 1000;
+  position: fixed;
+  z-index: 1200;
   min-width: 220px;
-  max-width: 320px;
+  max-width: min(320px, calc(100vw - 24px));
   max-height: 320px;
   background: var(--color-surface);
   border: 2px solid var(--color-primary);
