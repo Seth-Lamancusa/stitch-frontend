@@ -225,6 +225,7 @@
 
       <div class="not-found">
         <p>Message not found.</p>
+        <p class="not-found-hint">Think there should be a message here? Try logging in, or check that you have access.</p>
         <pre v-if="loadReportText" class="not-found-trace">{{ loadReportText }}</pre>
       </div>
     </div>
@@ -2663,6 +2664,14 @@ const handleNavigatorJump = (msgId) => {
   height: auto;
   min-height: 200px;
   padding: 24px 16px;
+}
+
+.not-found-hint {
+  margin: 0;
+  max-width: 36rem;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+  line-height: 1.45;
 }
 
 .not-found-trace {
