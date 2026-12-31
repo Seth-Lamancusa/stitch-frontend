@@ -25,11 +25,17 @@ const isRegisterHash = () => {
 }
 
 const clearRegisterHash = () => {
-  if (!isRegisterHash()) return
+  const hasVerifyToken = 'verify_token' in (route.query || {})
+  if (!isRegisterHash() && !hasVerifyToken) return
+  const nextQuery = { ...(route.query || {}) }
+  delete nextQuery.verify_token
   try {
-    router.replace({ path: route.path, query: route.query, hash: '' })
+    router.replace({ path: route.path, query: nextQuery, hash: '' })
   } catch {
-    history.replaceState(null, '', window.location.pathname + window.location.search)
+    const params = new URLSearchParams(window.location.search)
+    params.delete('verify_token')
+    const qs = params.toString()
+    history.replaceState(null, '', window.location.pathname + (qs ? `?${qs}` : ''))
   }
 }
 
