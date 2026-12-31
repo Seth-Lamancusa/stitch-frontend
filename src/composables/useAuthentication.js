@@ -58,6 +58,7 @@ export function useAuthentication() {
     phone,
     endpoint,
     notify,
+    verify_token,
   }) => {
     error.value = null
     try {
@@ -71,6 +72,7 @@ export function useAuthentication() {
           phone,
           endpoint,
           notify,
+          verify_token: verify_token || undefined,
           device_id: authClient.deviceId(),
         },
         { withCredentials: true }

@@ -86,7 +86,7 @@
             <p>By continuing to access or use our Service after those revisions become effective, you agree to be bound by the revised Terms. If you do not agree to the new Terms, please stop using the Service.</p>
             
             <h3>Contact Us</h3>
-            <p>If you have any questions about these Terms, please contact at seth@stitch.fyi</p>
+            <p>If you have any questions about these Terms, please contact at <a href="mailto:support@stitch.fyi">support@stitch.fyi</a></p>
           </div>
         </section>
 

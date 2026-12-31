@@ -81,3 +81,27 @@ export function isCurrentUserAuthor(message, user) {
   if (!message || !user) return false;
   return isCurrentUserIdentity(getAuthorUid(message), getAuthorUserTag(message), user);
 }
+
+/**
+ * Whether a recipient payload is visible (CC) vs hidden (BCC).
+ * MessageOutput / RecipientInfo responses use `is_public`, while traversal
+ * queries and staged drafts use `public` (and legacy payloads `visible`).
+ */
+export function isRecipientPublic(recipient, defaultValue = false) {
+  if (!recipient || typeof recipient !== 'object') return defaultValue;
+  const flag = recipient.public ?? recipient.is_public ?? recipient.visible;
+  return flag == null ? defaultValue : flag === true;
+}
+
+export function normalizeRecipient(recipient) {
+  if (!recipient || typeof recipient !== 'object') return recipient;
+  return {
+    ...recipient,
+    public: isRecipientPublic(recipient),
+  };
+}
+
+export function normalizeRecipients(recipients) {
+  if (!Array.isArray(recipients)) return recipients;
+  return recipients.map(normalizeRecipient);
+}
