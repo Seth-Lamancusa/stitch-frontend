@@ -12,6 +12,7 @@ const store = useStore();
 const user = computed(() => store.getters['auth/user']);
 const isApiAllowed = computed(() => store.getters['auth/isApiAllowed']);
 const contactSupportHref = 'mailto:support@stitch.fyi?subject=Stitch%20API%20Access%20Request';
+const docsHref = 'https://docs.stitch.fyi';
 const { replaceEndpoint, verifySavedEndpoint } = useAuthentication();
 
 const loading = ref(false);
@@ -762,9 +763,28 @@ async function setOrRotateSigningSecret() {
         <div class="modal-header">
           <div class="header-copy">
             <h3>Developer tools</h3>
-            <p class="header-subtitle">Webhooks and API keys for this account</p>
+            <p class="header-subtitle">Webhooks, API keys, and bots for this account</p>
           </div>
-          <button class="close-button" type="button" @click="emit('close')" aria-label="Close">×</button>
+          <div class="header-actions">
+            <a
+              :href="docsHref"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="btn primary docs-link"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+                <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+              </svg>
+              <span>Developer Docs</span>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+                <polyline points="15 3 21 3 21 9"></polyline>
+                <line x1="10" y1="14" x2="21" y2="3"></line>
+              </svg>
+            </a>
+            <button class="close-button" type="button" @click="emit('close')" aria-label="Close">×</button>
+          </div>
         </div>
 
         <!-- Mobile warning -->
@@ -1285,6 +1305,19 @@ async function setOrRotateSigningSecret() {
   margin: var(--space-xxs) 0 0;
   color: var(--color-text-secondary);
   font-size: var(--font-size-sm);
+}
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  flex-shrink: 0;
+}
+.docs-link {
+  text-decoration: none;
+  gap: 6px;
+}
+.docs-link:hover {
+  color: #fff;
 }
 .close-button {
   background: none;
@@ -1828,6 +1861,9 @@ async function setOrRotateSigningSecret() {
 }
 
 @media (max-width: 600px) {
+  .modal-header {
+    align-items: center;
+  }
   .verify-banner {
     flex-direction: column;
     align-items: flex-start;
@@ -1837,5 +1873,6 @@ async function setOrRotateSigningSecret() {
   .table { min-width: 720px; }
   .field-row { flex-direction: column; align-items: stretch; }
   .btn { width: 100%; }
+  .header-actions .docs-link { width: auto; min-width: 0; padding: 6px 10px; }
 }
 </style>
