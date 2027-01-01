@@ -101,6 +101,33 @@ export default {
     return !!resp.data?.revoked
   },
 
+  async listManagedConnections(uid) {
+    const resp = await apiClient.get(`/managed/users/${encodeURIComponent(uid)}/connections`)
+    return resp.data || { accepted: [], incoming: [], outgoing: [] }
+  },
+
+  async requestManagedConnection(uid, targetUid) {
+    const resp = await apiClient.post(
+      `/managed/users/${encodeURIComponent(uid)}/connections/request`,
+      { target_uid: targetUid.trim() }
+    )
+    return resp.data
+  },
+
+  async acceptManagedConnection(uid, otherUid) {
+    const resp = await apiClient.post(
+      `/managed/users/${encodeURIComponent(uid)}/connections/${encodeURIComponent(otherUid)}/accept`
+    )
+    return resp.data
+  },
+
+  async removeManagedConnection(uid, otherUid) {
+    const resp = await apiClient.delete(
+      `/managed/users/${encodeURIComponent(uid)}/connections/${encodeURIComponent(otherUid)}`
+    )
+    return resp.data
+  },
+
   // Two-way connections
   async listConnections() {
     const resp = await apiClient.get('/connections')

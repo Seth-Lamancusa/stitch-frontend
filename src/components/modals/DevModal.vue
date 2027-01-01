@@ -217,6 +217,12 @@ const botNewKeyScopes = ref('');
 const botNewKeyExpires = ref(utcDateOffset(90));
 const botCreatingKey = ref(false);
 const botCreatedKeyToken = ref('');
+const botConnections = ref({ accepted: [], incoming: [], outgoing: [] });
+const botConnectionsLoading = ref(false);
+const botConnectionsError = ref('');
+const botConnectTargetUid = ref('');
+const botConnectBusy = ref(false);
+const botConnectNotice = ref('');
 const deletingBot = ref(false);
 const copiedTag = ref('');
 
@@ -263,6 +269,10 @@ function resetSelectedBotState() {
   botTestResult.value = null;
   botRevealedSecret.value = '';
   botCreatedKeyToken.value = '';
+  botConnections.value = { accepted: [], incoming: [], outgoing: [] };
+  botConnectionsError.value = '';
+  botConnectTargetUid.value = '';
+  botConnectNotice.value = '';
   managedError.value = '';
 }
 
@@ -276,12 +286,15 @@ async function selectBot(uid) {
 async function loadSelectedBotDetails() {
   const uid = selectedBotUid.value;
   if (!uid) return;
-  const [epRes, deliveriesRes, keysRes] = await Promise.allSettled([
+  botConnectionsLoading.value = true;
+  const [epRes, deliveriesRes, keysRes, connsRes] = await Promise.allSettled([
     BotAdminService.getManagedEndpoint(uid),
     BotAdminService.listManagedDeliveries(uid, 25),
     isApiAllowed.value ? BotAdminService.listManagedKeys(uid) : Promise.resolve([]),
+    BotAdminService.listManagedConnections(uid),
   ]);
   if (selectedBotUid.value !== uid) return;
+  botConnectionsLoading.value = false;
 
   const errors = [];
   if (epRes.status === 'fulfilled') {
@@ -306,6 +319,13 @@ async function loadSelectedBotDetails() {
     botKeys.value = keysRes.value || [];
   } else {
     errors.push(keysRes.reason?.response?.data?.detail || keysRes.reason?.message || 'Failed to load API keys');
+  }
+
+  if (connsRes.status === 'fulfilled') {
+    botConnections.value = connsRes.value || { accepted: [], incoming: [], outgoing: [] };
+    botConnectionsError.value = '';
+  } else {
+    botConnectionsError.value = connsRes.reason?.response?.data?.detail || connsRes.reason?.message || 'Failed to load connections';
   }
 
   managedError.value = errors.join(' · ');
@@ -486,6 +506,67 @@ async function revokeBotKey(keyId) {
     managedError.value = e?.response?.data?.detail || e?.message || 'Failed to revoke key';
   } finally {
     botKeysLoading.value = false;
+  }
+}
+
+async function refreshBotConnections() {
+  const uid = selectedBotUid.value;
+  if (!uid) return;
+  try {
+    botConnectionsLoading.value = true;
+    botConnectionsError.value = '';
+    const data = await BotAdminService.listManagedConnections(uid);
+    if (selectedBotUid.value !== uid) return;
+    botConnections.value = data;
+  } catch (e) {
+    botConnectionsError.value = e?.response?.data?.detail || e?.message || 'Failed to load connections';
+  } finally {
+    botConnectionsLoading.value = false;
+  }
+}
+
+async function sendBotConnectionRequest() {
+  const uid = selectedBotUid.value;
+  const target = (botConnectTargetUid.value || '').trim();
+  if (!uid || !target || botConnectBusy.value) return;
+  try {
+    botConnectBusy.value = true;
+    botConnectionsError.value = '';
+    botConnectNotice.value = '';
+    const res = await BotAdminService.requestManagedConnection(uid, target);
+    botConnectTargetUid.value = '';
+    botConnectNotice.value = res?.status === 'accepted' ? 'Connected!' : 'Connection request sent.';
+    await refreshBotConnections();
+  } catch (e) {
+    botConnectionsError.value = e?.response?.data?.detail || e?.message || 'Failed to send request';
+  } finally {
+    botConnectBusy.value = false;
+  }
+}
+
+async function acceptBotConnection(otherUid) {
+  const uid = selectedBotUid.value;
+  if (!uid) return;
+  try {
+    botConnectionsError.value = '';
+    botConnectNotice.value = '';
+    await BotAdminService.acceptManagedConnection(uid, otherUid);
+    await refreshBotConnections();
+  } catch (e) {
+    botConnectionsError.value = e?.response?.data?.detail || e?.message || 'Failed to accept connection';
+  }
+}
+
+async function removeBotConnection(otherUid) {
+  const uid = selectedBotUid.value;
+  if (!uid) return;
+  try {
+    botConnectionsError.value = '';
+    botConnectNotice.value = '';
+    await BotAdminService.removeManagedConnection(uid, otherUid);
+    await refreshBotConnections();
+  } catch (e) {
+    botConnectionsError.value = e?.response?.data?.detail || e?.message || 'Failed to remove connection';
   }
 }
 
@@ -1242,6 +1323,68 @@ async function setOrRotateSigningSecret() {
                   </div>
                 </div>
               </div>
+
+              <div class="field" style="margin-top: 16px;">
+                <div class="deliveries-header">
+                  <span class="field-label">Connections</span>
+                  <button class="btn secondary btn-xs" type="button" :disabled="botConnectionsLoading" @click="refreshBotConnections">
+                    {{ botConnectionsLoading ? 'Refreshing…' : 'Refresh' }}
+                  </button>
+                </div>
+                <p class="field-hint">Private bots can only be messaged by their managers and accepted connections.</p>
+                <div class="field-row" style="margin-top: 6px;">
+                  <input
+                    v-model="botConnectTargetUid"
+                    type="text"
+                    placeholder="Paste a user's UID to connect"
+                    @keydown.enter.prevent="sendBotConnectionRequest"
+                  />
+                  <button
+                    class="btn primary"
+                    type="button"
+                    :disabled="botConnectBusy || !botConnectTargetUid.trim()"
+                    @click="sendBotConnectionRequest"
+                  >
+                    {{ botConnectBusy ? 'Sending…' : 'Connect' }}
+                  </button>
+                </div>
+                <p v-if="botConnectNotice" class="connect-notice">{{ botConnectNotice }}</p>
+                <p v-if="botConnectionsError" class="connect-error">{{ botConnectionsError }}</p>
+
+                <div v-if="botConnectionsLoading" class="field-hint" style="margin-top: 8px;">Loading connections…</div>
+                <div v-else class="connections-lists">
+                  <div v-if="botConnections.incoming?.length" class="conn-group">
+                    <div class="conn-group-title">Incoming requests</div>
+                    <div v-for="c in botConnections.incoming" :key="c.uid" class="conn-row">
+                      <span>{{ c.display_name || c.user_tag }} <code class="mono">@{{ c.user_tag }}</code></span>
+                      <div class="conn-actions">
+                        <button type="button" class="btn secondary btn-xs" @click="acceptBotConnection(c.uid)">Accept</button>
+                        <button type="button" class="btn secondary btn-xs" @click="removeBotConnection(c.uid)">Decline</button>
+                      </div>
+                    </div>
+                  </div>
+                  <div v-if="botConnections.accepted?.length" class="conn-group">
+                    <div class="conn-group-title">Connected</div>
+                    <div v-for="c in botConnections.accepted" :key="c.uid" class="conn-row">
+                      <span>{{ c.display_name || c.user_tag }} <code class="mono">@{{ c.user_tag }}</code></span>
+                      <button type="button" class="btn secondary btn-xs" @click="removeBotConnection(c.uid)">Remove</button>
+                    </div>
+                  </div>
+                  <div v-if="botConnections.outgoing?.length" class="conn-group">
+                    <div class="conn-group-title">Pending outgoing</div>
+                    <div v-for="c in botConnections.outgoing" :key="c.uid" class="conn-row">
+                      <span>{{ c.display_name || c.user_tag }} <code class="mono">@{{ c.user_tag }}</code></span>
+                      <button type="button" class="btn secondary btn-xs" @click="removeBotConnection(c.uid)">Cancel</button>
+                    </div>
+                  </div>
+                  <div
+                    v-if="!botConnections.incoming?.length && !botConnections.accepted?.length && !botConnections.outgoing?.length"
+                    class="field-hint"
+                  >
+                    No connections yet.
+                  </div>
+                </div>
+              </div>
             </section>
           </div>
         </div>
@@ -1858,6 +2001,45 @@ async function setOrRotateSigningSecret() {
 .btn.btn-xs {
   padding: 3px 8px;
   font-size: 11px;
+}
+.connect-notice {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: #86efac;
+}
+.connect-error {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: #fca5a5;
+}
+.connections-lists {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+}
+.conn-group-title {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-secondary);
+  margin-bottom: 4px;
+}
+.conn-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--color-border);
+  font-size: 12px;
+}
+.conn-actions {
+  display: flex;
+  gap: 6px;
 }
 
 @media (max-width: 600px) {
