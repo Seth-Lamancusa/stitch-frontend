@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { reportError, dismissPersistentError } from './userErrors.js'
+import { normalizeError, isRecipientNotAllowedError, recipientNotAllowedToast } from './error.js'
 
 function fakeStore() {
   const commits = []
@@ -31,3 +32,13 @@ const rooted = fakeStore()
 reportError(rooted, 'offline', { persistent: true, root: true, message: 'Failed to load inbox messages' })
 assert.deepEqual(rooted.commits[0].options, { root: true })
 assert.equal(rooted.commits[0].payload.message, 'Failed to load inbox messages')
+
+const axios403 = Object.assign(new Error('Request failed with status code 403'), {
+  response: { status: 403, data: { detail: 'recipient_not_allowed' } },
+})
+assert.equal(isRecipientNotAllowedError(axios403), true)
+assert.equal(isRecipientNotAllowedError(new Error('recipient_not_allowed')), true)
+assert.equal(isRecipientNotAllowedError(new Error('other_error')), false)
+assert.match(normalizeError(axios403).message, /private account/i)
+assert.equal(recipientNotAllowedToast('send').title, 'Private recipient')
+assert.equal(recipientNotAllowedToast('add').title, 'Private recipient')

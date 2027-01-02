@@ -448,6 +448,7 @@ import MessageService from '../services/MessageService.js';
 import { addRecipientsToMessagesExcludingAuthored } from '../utils/recipientPropagation.js';
 import { getAuthorDisplayName, getAuthorUserTag, getAuthorUid, testerFlags } from '../utils/messageCompat.js';
 import AttachmentService from '../services/AttachmentService.js';
+import { isRecipientNotAllowedError, recipientNotAllowedToast } from '../utils/error.js';
 
 const props = defineProps({
   targetId: {
@@ -2204,7 +2205,11 @@ const sendReply = async () => {
       statusText: error.response?.statusText,
       data: error.response?.data
     });
-    store.commit('ui/SET_ERROR', 'Failed to send message. Please try again.');
+    if (isRecipientNotAllowedError(error)) {
+      store.commit('ui/SET_ERROR', recipientNotAllowedToast('send'));
+    } else {
+      store.commit('ui/SET_ERROR', 'Failed to send message. Please try again.');
+    }
     emit('send-error', error);
     throw error;
   } finally {

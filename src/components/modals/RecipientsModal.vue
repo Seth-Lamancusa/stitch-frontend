@@ -524,6 +524,7 @@ import MessageService from '../../services/MessageService.js';
 import BotVersionPicker from '../common/BotVersionPicker.vue';
 import BotVersionIndicator from '../common/BotVersionIndicator.vue';
 import { getAuthorUid, isRecipientPublic, testerFlags } from '../../utils/messageCompat.js';
+import { isRecipientNotAllowedError, recipientNotAllowedToast } from '../../utils/error.js';
 // SpeedDialService removed - using Vuex store
 
 const props = defineProps({
@@ -1108,6 +1109,11 @@ const onAddRecipientsComplete = async () => {
 
 const onAddRecipientsError = (error) => {
   console.error('[RecipientsModal] onAddRecipientsError called:', error);
+  if (isRecipientNotAllowedError(error)) {
+    store.commit('ui/SET_ERROR', recipientNotAllowedToast('add'));
+    isAddingRecipients.value = false;
+    return;
+  }
   // Show user-friendly error message
   const errorMessage = error?.message || 'Failed to add recipients. Please try again.';
   store.commit('ui/SET_ERROR', { code: 'recipients_add_failed', message: errorMessage });

@@ -332,6 +332,7 @@ import { useAuthentication } from '../../composables/useAuthentication';
 import LoginButton from '@buttons/LoginButton.vue'
 import BotVersionPicker from '../../components/common/BotVersionPicker.vue';
 import { testerFlags } from '../../utils/messageCompat.js';
+import { isRecipientNotAllowedError, recipientNotAllowedToast } from '../../utils/error.js';
 
 // Setup store and routing
 const store = useStore();
@@ -654,6 +655,10 @@ const handleSendSuccess = async (newMessage) => {
 
 const handleSendError = (error) => {
   console.error('Error sending message:', error);
+  if (isRecipientNotAllowedError(error)) {
+    store.commit('ui/SET_ERROR', recipientNotAllowedToast('send'));
+    return;
+  }
   store.commit('ui/SET_ERROR', 'Failed to create thread. Please try again.');
 };
 

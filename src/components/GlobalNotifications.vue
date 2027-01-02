@@ -6,14 +6,15 @@
       <div v-if="error" class="notification error-notification" @click="clearError">
         <div class="notification-icon">⚠️</div>
         <div class="notification-content">
-          <div class="notification-message">
-            <template v-if="typeof error === 'object'">
-              <span v-if="error.code" class="notification-title">{{ error.code }}</span>
+          <template v-if="typeof error === 'object'">
+            <div v-if="error.title" class="notification-title">{{ error.title }}</div>
+            <div class="notification-message">
+              <span v-if="!error.title && error.code" class="notification-title">{{ error.code }} </span>
               <span>{{ error.message }}</span>
-            </template>
-            <template v-else>
-              {{ error }}
-            </template>
+            </div>
+          </template>
+          <div v-else class="notification-message">
+            {{ error }}
           </div>
         </div>
         <button class="notification-close" @click.stop="clearError">×</button>
@@ -78,16 +79,29 @@ watch(messageNotification, (newNotification) => {
 });
 
 // Auto-clear errors
+let errorTimer = null;
 watch(error, (newError) => {
+  if (errorTimer) {
+    clearTimeout(errorTimer);
+    errorTimer = null;
+  }
   if (newError) {
-    setTimeout(() => {
+    const duration = typeof newError === 'object' && typeof newError.duration === 'number'
+      ? newError.duration
+      : 4000;
+    errorTimer = setTimeout(() => {
       store.commit('ui/SET_ERROR', null);
-    }, 3000);
+      errorTimer = null;
+    }, duration);
   }
 });
 
 // Methods to clear notifications
 const clearError = () => {
+  if (errorTimer) {
+    clearTimeout(errorTimer);
+    errorTimer = null;
+  }
   store.commit('ui/SET_ERROR', null);
 };
 
